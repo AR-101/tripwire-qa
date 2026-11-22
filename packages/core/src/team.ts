@@ -21,6 +21,7 @@ import { netTools } from "./tools/net.ts";
 import { boardTools } from "./tools/board.ts";
 import { reaTools, reaEnabled, closeRea } from "./tools/rea.ts";
 import { gitTools } from "./pr/git.ts";
+import { cardId, cardLabel, cardNotes, deal, estimate, estimateLine, freshSeed, loadCatalogue, type Card } from "./arena/index.ts";
 import { challengeBrief, challengeState, challengeSummary, needsChallenge, RUBRIC_TEXT, type ChallengePolicy } from "./challenge.ts";
 import { ChangeImpactOutput, fallbackPlan, planFromImpact, prVerdict, saveChange, type ChangePlan, type ChangeSummary, type PrInfo } from "./pr/change.ts";
 
@@ -136,6 +137,8 @@ interface AgentRecord {
   id: string; type: string; tier: Tier; scope: string[]; successCriteria: string[]; stepBudget: number;
   model: string; status: "queued" | "running" | AgentResult["status"]; stopRequested?: string;
   inbox: string[]; reported: boolean; result?: AgentResult<AgentOutputT>; startedAt?: string; endedAt?: string;
+  /** The tester card this agent was dealt (agent.spawnCrowd), if any. */
+  card?: { id: string; label: string; persona: string; tour: string; technique: string; seed: number | string };
   promise?: Promise<void>;
 }
 
@@ -293,8 +296,10 @@ export class Team {
   }
 
   // ----- spawn -----
-  spawn(req: { type: string; scope: string[]; successCriteria: string[]; tier?: Tier; stepBudget?: number; brief?: string }, internal?: { extraTools?: string[]; notes?: string }) {
+  spawn(req: { type: string; scope: string[]; successCriteria: string[]; tier?: Tier; stepBudget?: number; brief?: string }, extra?: { extraTools?: string[]; notes?: string; card?: Card; seed?: number | string; forLead?: boolean }) {
     const def = AGENT_TYPES[req.type] ?? this.custom.get(req.type);
+    // Tripwire's own agents (the challenge round) skip the Lead's limits; a carded tester the Lead asked for does not.
+    const internal = extra && !extra.forLead ? extra : undefined;
     if (INTERNAL_TYPES.has(req.type) && !internal) throw new Error(`Tripwire starts "${req.type}" agents itself, in the challenge round. Spawn testers and reviewers instead.`);
     if (!def) throw new Error(`Unknown agent type "${req.type}". Built-in: ${Object.keys(AGENT_TYPES).join(", ")}. Custom: ${[...this.custom.keys()].join(", ") || "none"} (create one with agent.define).`);
     if (!internal && this.isPr && this.prPlan && !this.prPlan.allowedTypes.includes(req.type)) {
@@ -312,10 +317,12 @@ export class Team {
     const role = req.type === "reviewer" ? "reviewer" : tier;
     const model = this.provider(role, req.type);
     const rec: AgentRecord = { id, type: req.type, tier, scope: req.scope, successCriteria: req.successCriteria, stepBudget: Math.min(req.stepBudget ?? def.stepBudget, 150), model: `${model.id}:${model.model}`, status: "queued", inbox: [], reported: false };
+    const card = extra?.card;
+    if (card) rec.card = { id: cardId(card), label: cardLabel(card), persona: card.persona.name, tour: card.tour.name, technique: card.technique.name, seed: extra?.seed ?? "" };
     this.agents.set(id, rec);
-    this.emit({ type: "agent.spawn", agentId: id, agentType: req.type, tier, model: rec.model, scope: req.scope, successCriteria: req.successCriteria, stepBudget: rec.stepBudget });
+    this.emit({ type: "agent.spawn", agentId: id, agentType: req.type, tier, model: rec.model, scope: req.scope, successCriteria: req.successCriteria, stepBudget: rec.stepBudget, ...(rec.card ? { card: rec.card.label } : {}) });
 
-    const system = buildSystem(this.opts.root, def.playbook ?? req.type, [this.runtimeNotes(id, req.type), internal?.notes].filter(Boolean).join("\n\n"));
+    const system = buildSystem(this.opts.root, def.playbook ?? req.type, [this.runtimeNotes(id, req.type), extra?.notes, card ? cardNotes(card) : ""].filter(Boolean).join("\n\n"));
     const task = [
       `Assignment from the Lead for ${id}:`,
       `Scope: ${req.scope.join(", ")}`,
@@ -324,10 +331,12 @@ export class Team {
       `Board so far: ${this.boardSummary(12)}`,
     ].filter(Boolean).join("\n\n");
     const rea = req.type === "recon" && reaEnabled(this.opts.cfg);
-    const tools = [...pick(ALL, [...def.tools, ...(internal?.extraTools ?? [])]).filter((t) => rea || !t.name.startsWith("rea.")), ...(internal ? [] : [this.requestTool(id)])];
+    const tools = [...pick(ALL, [...def.tools, ...(extra?.extraTools ?? [])]).filter((t) => rea || !t.name.startsWith("rea.")), ...(internal ? [] : [this.requestTool(id)])];
     const context: ToolContext = agentContext(this.run, id);
     // REA reads Recon's own page over a DevTools port that only this session's Chromium opens.
     if (tools.some((t) => t.name.startsWith("rea."))) context.browser.devtools = true;
+    // A persona is real: its screen, touch, locale, motion setting and network speed are applied to this agent's browser.
+    if (card && context.browser) context.browser.profile = card.persona.profile;
 
     rec.promise = (async () => {
       await this.slot();
@@ -350,6 +359,34 @@ export class Team {
       }
     })();
     return { id, model: rec.model, tier, stepBudget: rec.stepBudget, queued: this.running >= (this.opts.concurrency ?? 4) };
+  }
+
+  // ----- tester cards -----
+
+  /**
+   * Starts `count` testers of one type on the same scope, each with a different card (persona,
+   * tour and technique), dealt from a seed. The scope text is the same for all of them, word for
+   * word; only the card differs. The estimate is worked out before anything is spent.
+   */
+  spawnCrowd(req: { type: string; count: number; scope: string[]; successCriteria: string[]; seed?: number | string; stepBudget?: number; brief?: string }) {
+    const def = AGENT_TYPES[req.type] ?? this.custom.get(req.type);
+    if (!def) throw new Error(`Unknown agent type "${req.type}".`);
+    if (INTERNAL_TYPES.has(req.type) || ["reviewer", "recon", "api", "change-impact", "performance"].includes(req.type) || !def.tools.some((t) => t.startsWith("browser")))
+      throw new Error(`Cards are for testers that use the product through a browser (exploratory, functional, end-to-end, usability-accessibility, forms, payments...). "${req.type}" is not one.`);
+    const max = this.opts.maxAgents ?? 25;
+    const room = max - this.agents.size;
+    if (req.count > room) throw new Error(`A crowd of ${req.count} does not fit: ${room} agent${room === 1 ? "" : "s"} left of ${max} for this run. Ask for ${Math.max(room, 0)} or fewer.`);
+    const seed = req.seed ?? freshSeed();
+    const cards = deal(req.count, seed, loadCatalogue(this.opts.root));
+    const tier = def.tier;
+    const model = tier === "strong" ? this.models.strong : this.models.cheap;
+    const est = estimate([{ agents: req.count, callsPerAgent: Math.round((req.stepBudget ?? def.stepBudget) * 0.6), provider: model.provider, model: model.model }]);
+    this.emit({ type: "crowd.dealt", agentType: req.type, seed, cards: cards.map(cardLabel), estimate: estimateLine(est) });
+    const agents = cards.map((card) => {
+      const a = this.spawn({ type: req.type, scope: req.scope, successCriteria: req.successCriteria, stepBudget: req.stepBudget, brief: req.brief }, { card, seed, forLead: true });
+      return { id: a.id, card: cardLabel(card) };
+    });
+    return { seed, agents, estimate: estimateLine(est), note: "Same scope for all of them; the card is the only difference. Repeat this deal with the same seed." };
   }
 
   private saveAgent(rec: AgentRecord) {
@@ -485,6 +522,20 @@ export class Team {
         run: async (i) => t.spawn(i),
       }),
       defineTool({
+        name: "agent.spawnCrowd",
+        description: "Start several testers of one type on the SAME scope, each dealt a different card: a persona (a phone in a hurry, a keyboard-only user, a first-timer...), a tour and a technique. Use it when one tester would only try the obvious path: variety finds what repetition misses. The persona changes the real browser (screen, touch, network speed). Returns the agents, the seed and a cost estimate.",
+        schema: z.object({
+          type: z.string().describe("a browser tester type, usually exploratory"),
+          count: z.number().int().min(2).max(12),
+          scope: z.array(z.string()).min(1).describe("the one scope they all share"),
+          successCriteria: z.array(z.string()).min(1),
+          seed: z.union([z.number(), z.string()]).optional().describe("repeat an earlier deal exactly"),
+          stepBudget: z.number().int().min(5).max(150).optional(),
+          brief: z.string().optional(),
+        }),
+        run: async (i) => t.spawnCrowd(i),
+      }),
+      defineTool({
         name: "agent.wait",
         description: "Wait for agents to finish. Returns as soon as any watched agent finishes or one asks you for help, with their outputs, the board and the budget.",
         schema: z.object({ ids: z.array(z.string()).optional().describe("only these agents (default: all)"), timeoutSec: z.number().int().min(5).max(1800).default(600) }),
@@ -564,7 +615,7 @@ export class Team {
       this.opts.brief ? `## Brief from whoever started this run\n${this.opts.brief}` : "",
     ].filter(Boolean).join("\n\n");
     const result = await runAgent(this.run, {
-      id: "lead", system: buildSystem(this.opts.root, "lead", "## Runtime (App mode)\nYour tools: plan.write, agent.spawn, agent.wait, agent.message, agent.stop, agent.define, board.read, findings.review, coverage.update, budget.status, run.compile. agent.wait blocks until an agent finishes, so spawn a wave, then wait."),
+      id: "lead", system: buildSystem(this.opts.root, "lead", "## Runtime (App mode)\nYour tools: plan.write, agent.spawn, agent.spawnCrowd, agent.wait, agent.message, agent.stop, agent.define, board.read, findings.review, coverage.update, budget.status, run.compile. agent.wait blocks until an agent finishes, so spawn a wave, then wait."),
       task, model: lead, tools: this.leadTools(), stepBudget: this.opts.leadStepBudget ?? 120,
       outputSchema: LeadOutput, submitName: "run.compile", submitDescription: "Compile the run: verdict, five-sentence executive summary, confirmed and needs-review finding ids, and what was left uncovered. Ends the run.",
       onEvent: this.onAgentEvent,

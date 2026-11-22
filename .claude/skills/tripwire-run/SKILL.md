@@ -48,6 +48,16 @@ Order:
    on-demand agents the app map justifies (forms, payments, api,
    security-hygiene, performance). Split big scopes across two agents of the
    same type rather than one agent with a huge scope.
+   **A crowd with cards.** When one explorer would only walk the obvious path,
+   deal cards instead: `pnpm -s tripwire cards deal --type exploratory --count 3`
+   (add `--seed N` to repeat a deal). It prints one entry per tester: an
+   `agentId`, the card's `notes` and the persona's `profile`. Spawn one
+   `tripwire-exploratory` per entry with the **same scope text for all of
+   them**, tell each its `agentId` (it uses that as `agent` on the board) and
+   paste its `notes` into its prompt. Tell each to set its persona's screen
+   first with `browser_resize` (the `profile.viewport`). Touch, locale and
+   network speed from a profile apply only in App mode; say so if a persona
+   depended on them.
 5. **Monitor and fill gaps.** After each agent returns: read the board
    (`pnpm -s tripwire board list`), update `coverage.md`, decide follow-ups.
    For a gap no standard agent fits, write a custom playbook to

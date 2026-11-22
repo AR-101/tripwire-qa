@@ -8,6 +8,7 @@
 // Reporter's structured guides (fix-guides.json), then the finder's own hint on the board.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { challengeState, challengeSummary, type ChallengePolicy } from "./challenge.ts";
+import { agentCards } from "./arena/card-stats.ts";
 import { join } from "node:path";
 import { boardState } from "./board.ts";
 import { evidenceMoments, readClips, type Clip } from "./clips.ts";
@@ -276,6 +277,7 @@ export function collectBugs(dir: string, opts: { feedback?: Feedback; clips?: Cl
   const policy = challengePolicy(dir);
   const owed = new Set(challengeSummary(dir, policy).notChallenged);
   const rounds = challengeState(dir);
+  const held = agentCards(dir);
   return board.filter((f) => f.type === "bug" && !f.duplicateOf && !owed.has(f.id)).sort(bugOrder).map((f) => {
     const round = rounds.get(f.id);
     const duplicates = board.filter((d) => d.duplicateOf === f.id);
@@ -295,7 +297,7 @@ export function collectBugs(dir: string, opts: { feedback?: Feedback; clips?: Cl
       finding: f,
       status: fb?.verdict === "not_a_bug" ? "Not a bug" : fb?.verdict === "confirmed" ? "Confirmed" : "New",
       statusReason: fb?.reason ?? undefined,
-      foundBy: agentName(finderOf(f)),
+      foundBy: `${agentName(finderOf(f))}${held.get(finderOf(f)) ? ` (card: ${held.get(finderOf(f))!.label})` : ""}`,
       reviewedBy: f.reviewedBy ? agentName(f.reviewedBy) : undefined,
       reproduced: reproducedText(f),
       environment: cleanEnvironment(f.environment, ...duplicates.map((d) => d.environment)),

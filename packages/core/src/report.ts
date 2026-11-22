@@ -3,6 +3,7 @@
 // Facts come from the run's own files: the board, run.json, coverage.md and the clips. The
 // Reporter's report.md supplies the narrative sections (summary, top risks, fix first, retest...).
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cardStats } from "./arena/card-stats.ts";
 import { join } from "node:path";
 import { boardState } from "./board.ts";
 import { agentName, collectBugs, finderOf, readFixGuides, SAFE_EVIDENCE, type BugContext, type Feedback } from "./bugfile.ts";
@@ -437,6 +438,16 @@ ${SEVERITIES.map((s) => { const n = bugs.filter((b) => b.finding.severity === s)
 
   const cards = bugs.length ? `<section class="bugs"><h2>Bug details</h2>${bugs.map(card).join("")}</section>` : "";
 
+  // ----- tester cards -----
+  const stats = cardStats(dir);
+  const cardTable = (title: string, rows: { name: string; agents: number; bugs: number; findings: number }[]) => `<div><h4>${title}</h4><table><thead><tr><th>${title.replace(/s$/, "")}</th><th>Testers</th><th>Confirmed bugs</th><th>All findings</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.agents}</td><td>${r.bugs}</td><td>${r.findings}</td></tr>`).join("")}</tbody></table></div>`;
+  const cardsHtml = stats ? `<section><h2>Tester cards</h2>
+<p>${stats.agents.length} testers shared a scope and each was dealt a different card: who they are, where they go and how they push. Counts are by the tester that first filed a finding. Deal seed: <code>${esc(stats.seed)}</code>.</p>
+<div class="scroll"><table><thead><tr><th>Tester</th><th>Card</th><th>Confirmed bugs</th><th>All findings</th></tr></thead><tbody>${stats.agents.map((a) => `<tr><td>${esc(agentName(a.id))}</td><td>${esc(a.card)}</td><td>${a.bugs}</td><td>${a.findings}</td></tr>`).join("")}</tbody></table></div>
+${cardTable("Personas", stats.personas)}${cardTable("Tours", stats.tours)}${cardTable("Techniques", stats.techniques)}
+<p class="muted">A small crowd is a hint, not a statistic: a card that found nothing here may still be the one that finds the next bug.</p>
+</section>` : "";
+
   // ----- the rest -----
   const reviewHtml = review.length ? `
 <h2>Waiting for review</h2>
@@ -506,6 +517,7 @@ ${severity}
 ${table}
 ${actions}
 ${cards}
+${cardsHtml}
 ${reviewHtml}
 ${dismissedHtml}
 ${obsHtml}

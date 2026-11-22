@@ -119,6 +119,12 @@ export class BrowserSession {
    */
   devtools = false;
   devtoolsPort?: number;
+  /**
+   * A tester card's persona (arena/deck.ts). Set before open(). Each field changes the real
+   * browser: the screen size, touch, locale, reduced motion, theme and network speed. A
+   * keyboard-only persona is also refused the mouse (browser.click, browser.hover).
+   */
+  profile?: { viewport?: string; touch?: boolean; locale?: string; reducedMotion?: boolean; network?: "normal" | "fast-3g" | "slow-3g" | "high-latency"; colorScheme?: "light" | "dark"; keyboardOnly?: boolean };
   private readonly agentId: string;
   private readonly runDir: string;
   private readonly guard: Guard;
@@ -136,6 +142,8 @@ export class BrowserSession {
     this.env = this.guard.url(url);
     await this.close();
     const pw = await import("playwright");
+    // A persona is its device: its screen size wins over whatever the agent asked for.
+    viewport = this.profile?.viewport ?? viewport;
     const [width, height] = viewport.split("x").map(Number);
     if (!width || !height) throw new Error(`viewport must look like 1440x900, got "${viewport}"`);
     let executablePath: string | undefined;
@@ -174,6 +182,10 @@ export class BrowserSession {
     this.context = await this.browser.newContext({
       viewport: { width, height },
       recordVideo: { dir: videoDir, size: { width, height } },
+      ...(this.profile?.touch ? { hasTouch: true } : {}),
+      ...(this.profile?.locale ? { locale: this.profile.locale } : {}),
+      ...(this.profile?.reducedMotion ? { reducedMotion: "reduce" as const } : {}),
+      ...(this.profile?.colorScheme ? { colorScheme: this.profile.colorScheme } : {}),
       // Outside Chromium, requests a service worker makes skip context.route, so the allowlist could not hold.
       ...(name !== "chromium" ? { serviceWorkers: "block" as const } : {}),
     });
@@ -200,6 +212,13 @@ export class BrowserSession {
       ws.connectToServer();
     });
     const page = await this.context.newPage();
+    // A persona on a slow connection starts slow. Throttling is a Chromium feature; other engines stay at full speed.
+    const net = this.profile?.network;
+    if (net && net !== "normal" && name === "chromium") {
+      const cdp = await this.context.newCDPSession(page);
+      await cdp.send("Network.enable");
+      await cdp.send("Network.emulateNetworkConditions", NETWORK_PROFILES[net]);
+    }
     // The video starts with the page. Note when, so a bug's clip can later be cut from the right second.
     const video = await page.video()?.path().catch(() => undefined);
     this.session = { file: video ? relative(this.runDir, video).split(sep).join("/") : undefined, startedAt: new Date().toISOString(), browser: name, viewport };
@@ -386,6 +405,7 @@ export const browserTools = [
     description: "Click an element. If the click opens a confirm() or prompt() dialog it is dismissed unless you pass dialog: \"accept\". On production targets, payment, delete and send actions are blocked, and confirm dialogs are never accepted.",
     schema: z.object({ target: TargetSchema, double: z.boolean().optional(), ...DialogOpts }),
     run: async (i, ctx) => {
+      if (s(ctx).profile?.keyboardOnly) throw new Error("Your persona uses the keyboard only. Move with browser.press (Tab, Shift+Tab, Enter, Space, arrow keys) and type with browser.fill. If you cannot reach this control that way, that is your finding.");
       const page = s(ctx).requirePage();
       const loc = locate(page, i.target);
       ctx.guard.click(s(ctx).env, await accessibleName(loc, i.target));

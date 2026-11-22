@@ -383,7 +383,10 @@ async function main() {
         if (!["PASS", "FAIL", "BLOCKED", "PARTIAL"].includes(status)) throw new UsageError("--status is PASS, FAIL, BLOCKED or PARTIAL");
         const dir = currentRun(root);
         mkdirSync(join(dir, "agents"), { recursive: true });
-        const rec = { id, type: p.val.type ?? id.replace(/-\d+$/, ""), status: "done", endedAt: new Date().toISOString(), result: { output: { status, summary: p.val.summary ?? "" } } };
+        // Keeps what is already on file for this agent, such as the tester card it was dealt.
+        let before: Record<string, unknown> = {};
+        try { before = JSON.parse(readFileSync(join(dir, "agents", `${id}.json`), "utf8")); } catch { /* first record */ }
+        const rec = { ...before, id, type: p.val.type ?? (before.type as string | undefined) ?? id.replace(/-\d+$/, ""), status: "done", endedAt: new Date().toISOString(), result: { output: { status, summary: p.val.summary ?? "" } } };
         writeFileSync(join(dir, "agents", `${id}.json`), JSON.stringify(rec, null, 2));
         return out(`recorded ${id} (${rec.type}): ${status}`);
       }
@@ -455,6 +458,36 @@ async function main() {
         return out(core.judgeFinding(dir, by, i.findingId, i));
       }
       return badSub("board", sub, ["post", "list", "challenge", "attack", "defend", "judge"]);
+    }
+    case "cards": {
+      const core = await import("@tripwire/core");
+      if (sub === "list") {
+        parseArgs(rest, NO_OPTS, "cards list");
+        const cat = core.loadCatalogue(root);
+        return out({ combinations: core.comboCount(cat), personas: cat.personas.map((p) => p.name), tours: cat.tours.map((t) => t.name), techniques: cat.techniques.map((t) => t.name), edit: "playbooks/cards.json" });
+      }
+      if (sub === "deal") {
+        // Claude Code mode: deal cards for a crowd of testers. Each card is recorded under the agent id it is for,
+        // so the report can say which cards found bugs. The Lead pastes each card's notes into that sub-agent's prompt.
+        const p = parseArgs(rest, { value: ["type", "count", "seed"], bool: ["dry-run"] }, "cards deal");
+        const type = p.val.type ?? "exploratory";
+        if (!/^[a-z][a-z0-9-]*$/.test(type)) throw new UsageError("--type is an agent type, like exploratory");
+        const count = numberOpt(p, "count", { min: 2, max: 12, int: true }) ?? 3;
+        const seed: number | string = p.val.seed === undefined ? core.freshSeed() : /^\d+$/.test(p.val.seed) ? Number(p.val.seed) : p.val.seed;
+        const cards = core.deal(count, seed, core.loadCatalogue(root));
+        const dry = !!p.bool["dry-run"];
+        const dir = dry ? undefined : currentRun(root);
+        const taken = dir && existsSync(join(dir, "agents")) ? readdirSync(join(dir, "agents")).filter((f) => f.startsWith(`${type}-`)).map((f) => Number(/-(\d+)\.json$/.exec(f)?.[1] ?? 0)) : [];
+        let n = Math.max(0, ...taken);
+        const dealt = cards.map((card) => {
+          const id = `${type}-${++n}`;
+          const rec = { id: core.cardId(card), label: core.cardLabel(card), persona: card.persona.name, tour: card.tour.name, technique: card.technique.name, seed };
+          if (dir) { mkdirSync(join(dir, "agents"), { recursive: true }); writeFileSync(join(dir, "agents", `${id}.json`), JSON.stringify({ id, type, status: "queued", card: rec }, null, 2)); }
+          return { agentId: id, card: rec.label, profile: card.persona.profile, notes: core.cardNotes(card) };
+        });
+        return out({ seed, type, dealt, next: "Spawn one sub-agent per entry with the same scope text for all of them, give each its agentId, and paste its notes into its prompt. Each sets its persona's screen with browser_resize (profile.viewport); touch, locale and network speed apply only in App mode. Repeat this deal with --seed." });
+      }
+      return badSub("cards", sub, ["deal", "list"]);
     }
     case "collect": parseArgs(all, NO_OPTS, "collect"); return out(collect(root, currentRun(root)));
     case "pr": {

@@ -34,6 +34,7 @@ Tickets and chat
 Claude Code mode (run folders)
   run new | current | agent | finish
   board post | list        the findings board (and the challenge round: attack, defend, judge)
+  cards deal | list        tester cards: one scope, a different persona, tour and technique each
   collect                  move Playwright MCP screenshots and videos into the run
   guard [URL]              the allowlist check the hooks call
 
@@ -148,6 +149,13 @@ const TOOLS = `Tools (all check the allowlist in tripwire.config.ts; output goes
   net URL [--profile slow-3g|fast-3g|high-latency|offline] [--viewport 375x812] [--label name]
                        load a page on a simulated network: screenshot and timings`;
 
+const CARDS = `tripwire cards list                                  the personas, tours and techniques in playbooks/cards.json
+tripwire cards deal [--type exploratory] [--count 3] [--seed S] [--dry-run]
+  Deals tester cards for a crowd: several testers on one scope, each with a different persona,
+  tour and technique. Same seed, same deal. In Claude Code mode it records each card under its
+  agent id in the current run and prints the notes to paste into each sub-agent's prompt.
+  (In App mode the Lead deals with its agent.spawnCrowd tool.)`;
+
 const DOCTOR = `tripwire doctor [--json]
 Checks what a first run trips over and says how to fix each thing: Node version, Chromium,
 tripwire.config.ts, whether each target answers, whether App mode's models can answer (keys are
@@ -172,6 +180,6 @@ export const COMMAND_HELP: Record<string, string> = {
   run: RUN, start: RUN, init: INIT, runs: RUNS, report: REPORT, pack: PACK,
   jira: JIRA, tickets: TICKETS, mcp: MCP, notify: NOTIFY, board: BOARD, collect: COLLECT, guard: GUARD,
   a11y: TOOLS, layout: TOOLS, http: TOOLS, crawl: TOOLS, lighthouse: TOOLS, net: TOOLS,
-  doctor: DOCTOR, browsers: BROWSERS, providers: PROVIDERS, pr: `${PR_HELP}\n${EXIT_CODES}`,
+  doctor: DOCTOR, cards: CARDS, browsers: BROWSERS, providers: PROVIDERS, pr: `${PR_HELP}\n${EXIT_CODES}`,
 };
 export const COMMANDS = Object.keys(COMMAND_HELP);
