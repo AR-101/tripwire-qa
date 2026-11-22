@@ -17,7 +17,7 @@ export function DataNotice({ compact, className }: { compact?: boolean; classNam
   const [open, setOpen] = React.useState(!compact);
   const id = React.useId();
   return (
-    <section aria-labelledby={`${id}-t`} className={cn("rounded-[16px] border border-border bg-card", className)}>
+    <section aria-labelledby={`${id}-t`} className={cn("rounded-[22px] border border-border bg-card", className)}>
       <div className="flex items-start gap-3 p-4">
         <div className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-pass/12 text-pass"><ShieldCheck className="size-[18px]" /></div>
         <div className="min-w-0 flex-1">

@@ -4,10 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MotionConfig, motion } from "framer-motion";
 import { useReducedMotion } from "@/lib/reduced-motion";
-import { BookOpenText, FolderKanban, GitPullRequest, History, LayoutGrid, Moon, PanelLeftClose, PanelLeftOpen, Play, Repeat2, Settings2, Sparkles, Sun } from "lucide-react";
+import { BookOpenText, Check, FolderKanban, GitPullRequest, History, Moon, Play, Repeat2, Settings2, ShieldCheck, Sparkles, Sun } from "lucide-react";
 import { cn, runTitle } from "@/lib/utils";
 import { useApi } from "@/lib/api";
-import { SmearToggle } from "@/components/motion/smear-toggle";
 import { Toaster } from "@/components/motion/toast";
 import { Tip, TooltipProvider } from "@/components/ui/overlay";
 
@@ -23,13 +22,13 @@ const NAV = [
 export function Logo({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden>
-      <rect width="64" height="64" rx="16" fill="#0E1116" />
-      <rect x="9" y="22" width="6" height="24" rx="3" fill="#3A414D" />
-      <rect x="49" y="22" width="6" height="24" rx="3" fill="#3A414D" />
-      <path d="M15 27 L27 27 L32 37 L37 27 L49 27" stroke="#FF9F1C" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="12" cy="27" r="3.2" fill="#FF9F1C" />
-      <circle cx="52" cy="27" r="3.2" fill="#FF9F1C" />
-      <path d="M32 42 l2.6 4.4 l-2.6 4.4 l-2.6 -4.4 z" fill="#FFD27A" />
+      <rect width="64" height="64" rx="20" fill="#141415" />
+      <rect x="9" y="22" width="6" height="24" rx="3" fill="#45454B" />
+      <rect x="49" y="22" width="6" height="24" rx="3" fill="#45454B" />
+      <path d="M15 27 L27 27 L32 37 L37 27 L49 27" stroke="#FFC234" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="12" cy="27" r="3.2" fill="#FFC234" />
+      <circle cx="52" cy="27" r="3.2" fill="#FFC234" />
+      <path d="M32 42 l2.6 4.4 l-2.6 4.4 l-2.6 -4.4 z" fill="#FFE08A" />
     </svg>
   );
 }
@@ -45,114 +44,131 @@ function useTheme() {
   return [light, set] as const;
 }
 
-/** The sidebar folds to an icon rail. With no saved choice, the Live Run floor opens with
- *  the rail (the floor wants the width) and every other page with the full sidebar. */
-function useRail(path: string) {
-  const floor = /^\/runs\/(?!new$)[^/]+$/.test(path);
-  const [pref, setPref] = React.useState<boolean | null>(null);
-  React.useEffect(() => {
-    try { const v = localStorage.getItem("tw-rail"); if (v === "1" || v === "0") setPref(v === "1"); } catch {}
-  }, []);
-  const rail = pref ?? floor;
-  const toggle = () => {
-    const v = !rail;
-    setPref(v);
-    try { localStorage.setItem("tw-rail", v ? "1" : "0"); } catch {}
-  };
-  return [rail, toggle] as const;
+/** The four steps every run goes through, and which one this page is. Pages outside a run
+ *  (playbooks, settings and so on) show no strip. */
+const JOURNEY = ["Pick a project", "Set up the run", "Watch the team", "Read the proof"];
+function journeyStep(path: string): { step: number; runId?: string } | null {
+  if (path === "/" || path.startsWith("/projects")) return { step: 0 };
+  if (path === "/runs/new") return { step: 1 };
+  const m = /^\/runs\/([^/]+)(\/.*)?$/.exec(path);
+  if (m) return { step: m[2] ? 3 : 2, runId: m[1] };
+  return null;
+}
+
+function JourneyStrip({ path }: { path: string }) {
+  const reduce = useReducedMotion();
+  const at = journeyStep(path);
+  if (!at) return null;
+  const href = (i: number) => (i === 0 ? "/" : i === 1 ? "/runs/new" : at.runId ? (i === 2 ? `/runs/${at.runId}` : `/runs/${at.runId}/report`) : undefined);
+  return (
+    <nav aria-label="Where you are" className="mx-auto flex max-w-[1600px] items-center gap-2 px-8 pb-3 pt-0.5">
+      {JOURNEY.map((label, i) => {
+        const done = i < at.step;
+        const on = i === at.step;
+        const to = href(i);
+        const inner = (
+          <>
+            <span className={cn("relative grid size-[22px] shrink-0 place-items-center rounded-full text-[11px] font-bold transition-colors duration-300",
+              on ? "bg-primary text-primary-foreground" : done ? "bg-pass text-ink" : "bg-secondary text-muted-foreground")}>
+              {on && !reduce ? <motion.span layoutId="journey-halo" className="absolute -inset-1 rounded-full border-2 border-primary/50" transition={{ type: "spring", stiffness: 300, damping: 18 }} /> : null}
+              {done ? <Check className="size-3" strokeWidth={3.5} /> : i + 1}
+            </span>
+            <span className={cn("hidden whitespace-nowrap text-[12.5px] font-medium transition-colors md:inline", on ? "text-foreground" : "text-muted-foreground")}>{label}</span>
+          </>
+        );
+        return (
+          <React.Fragment key={label}>
+            {to && !on ? <Link href={to} className="flex items-center gap-2 rounded-full outline-offset-4 hover:[&>span:last-child]:text-foreground">{inner}</Link>
+              : <span className="flex items-center gap-2" aria-current={on ? "step" : undefined}>{inner}</span>}
+            {i < JOURNEY.length - 1 ? (
+              <span aria-hidden className="relative h-[3px] min-w-6 flex-1 overflow-hidden rounded-full"
+                style={{ backgroundImage: "repeating-linear-gradient(90deg, var(--input) 0 10px, transparent 10px 16px)" }}>
+                <motion.span className="absolute inset-y-0 left-0 rounded-full"
+                  style={{ backgroundImage: "repeating-linear-gradient(90deg, var(--pass) 0 10px, transparent 10px 16px)" }}
+                  initial={false} animate={{ width: done ? "100%" : "0%" }} transition={reduce ? { duration: 0 } : { duration: 0.7, ease: [0.16, 1, 0.3, 1] }} />
+              </span>
+            ) : null}
+          </React.Fragment>
+        );
+      })}
+    </nav>
+  );
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname() ?? "/";
   const reduce = useReducedMotion();
   const [light, setLight] = useTheme();
-  const [rail, toggleRail] = useRail(path);
   const { data: active } = useApi<{ id: string }[]>("/api/runs/active", { refreshMs: 4000 });
   const live = active?.[0];
-  const tip = (label: string) => (rail ? label : undefined);
   return (
     // reducedMotion="user": Framer itself skips transform and layout animations for people who ask
     // for less motion, which also covers the first frame before useReducedMotion catches up.
     <MotionConfig reducedMotion="user">
       <TooltipProvider>
         <Toaster>
-          <div className="flex min-h-screen">
-            <aside data-rail={rail || undefined}
-              className={cn("sticky top-0 flex h-screen shrink-0 flex-col border-r border-border bg-card/60 py-4 backdrop-blur transition-[width] duration-300 ease-out",
-                rail ? "w-[68px] px-2.5" : "w-[232px] px-3")}>
-              <Link href="/" className={cn("mb-5 flex items-center gap-2.5", rail ? "justify-center" : "px-2")} aria-label={rail ? "Tripwire QA: projects" : undefined}>
-                <Logo className="size-9 shrink-0" />
-                {!rail ? (
-                  <div className="leading-tight">
-                    <div className="font-display text-[15px] font-semibold">Tripwire QA</div>
-                    <div className="text-[11px] text-muted-foreground">your AI QA team</div>
-                  </div>
-                ) : null}
-              </Link>
-              <Tip content={tip("New run")} side="right">
-                <Link href="/runs/new" aria-label={rail ? "New run" : undefined}
-                  className="group mb-4 flex h-10 items-center justify-center gap-2 rounded-[11px] bg-primary text-sm font-semibold text-primary-foreground shadow-[0_8px_24px_-10px_rgba(255,159,28,.8)] transition-transform hover:-translate-y-px active:translate-y-px">
-                  <Play className="size-4 fill-current transition-transform group-hover:scale-110" />
-                  {rail ? null : "New run"}
+          <div className="flex min-h-screen flex-col">
+            <header className="sticky top-0 z-40 border-b border-border/70 bg-background/80 backdrop-blur-xl">
+              <div className="mx-auto flex h-[68px] max-w-[1600px] items-center gap-4 px-8">
+                <Link href="/" className="group flex shrink-0 items-center gap-2.5" aria-label="Tripwire QA: projects">
+                  <Logo className="size-10 shrink-0 transition-transform duration-500 ease-[cubic-bezier(.34,1.56,.64,1)] group-hover:-rotate-[10deg] group-hover:scale-110" />
+                  <span className="hidden font-display text-[17px] font-semibold tracking-tight min-[1340px]:inline">Tripwire QA</span>
                 </Link>
-              </Tip>
-              <nav className="flex flex-col gap-0.5">
-                {NAV.map((n) => {
-                  const on = n.match(path);
-                  return (
-                    <Tip key={n.href} content={tip(n.label)} side="right">
-                      <Link href={n.href} aria-label={rail ? n.label : undefined} aria-current={on ? "page" : undefined}
-                        className={cn("relative flex h-9 items-center gap-2.5 rounded-[10px] text-[13.5px] transition-colors", rail ? "justify-center" : "px-3",
-                          on ? "text-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground")}>
-                        {on ? <motion.span layoutId="nav-on" className="absolute inset-0 -z-10 rounded-[10px] border border-border bg-accent" transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 36 }} /> : null}
-                        {on ? <motion.span layoutId="nav-bar" className={cn("absolute top-2 bottom-2 w-[3px] rounded-r-full bg-primary", rail ? "-left-2.5" : "-left-3")} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 30 }} /> : null}
-                        <n.icon className="size-[17px] shrink-0" />
-                        {rail ? null : n.label}
+
+                <nav aria-label="Main" className="isolate mx-auto flex items-center gap-0.5 rounded-full border border-border bg-card p-1">
+                  {NAV.map((n) => {
+                    const on = n.match(path);
+                    return (
+                      <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined}
+                        className={cn("group relative flex h-10 items-center gap-2 rounded-full px-3.5 text-[13.5px] font-semibold outline-offset-2 transition-colors duration-200",
+                          on ? "text-pill-foreground" : "text-muted-foreground hover:text-foreground")}>
+                        {on ? <motion.span layoutId="nav-on" className="absolute inset-0 -z-10 rounded-full bg-pill shadow-[0_8px_22px_-10px_rgba(0,0,0,.7)]" transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 22, mass: 0.9 }} /> : null}
+                        <n.icon className={cn("size-[17px] shrink-0 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)]", !on && "group-hover:-translate-y-0.5 group-hover:scale-110")} />
+                        <span className="hidden min-[1120px]:inline">{n.label}</span>
                       </Link>
+                    );
+                  })}
+                </nav>
+
+                <div className="flex shrink-0 items-center gap-2">
+                  {live ? (
+                    <Link href={`/runs/${live.id}`} className="flex h-10 items-center gap-2 rounded-full border border-primary/45 bg-primary/12 pl-3 pr-3.5 text-[13px] font-semibold text-accent-text transition-transform hover:-translate-y-px">
+                      <span className="relative flex size-2.5 shrink-0">
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-70" />
+                        <span className="relative inline-flex size-2.5 rounded-full bg-primary" />
+                      </span>
+                      <span className="hidden xl:inline">Run in progress</span>
+                      <span className="sr-only">{runTitle(live.id)}</span>
+                    </Link>
+                  ) : (
+                    <Tip content="Runs, screenshots and reports stay on this computer (127.0.0.1)">
+                      <span className="hidden h-10 items-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-[13px] font-medium text-muted-foreground xl:flex">
+                        <ShieldCheck className="size-4 text-pass" /> Local only
+                      </span>
                     </Tip>
-                  );
-                })}
-              </nav>
-              {live ? (
-                <Tip content={tip(`Run in progress: ${runTitle(live.id)}`)} side="right">
-                  <Link href={`/runs/${live.id}`} aria-label={rail ? "Run in progress" : undefined}
-                    className={cn("mt-5 flex items-center gap-2.5 rounded-[12px] border border-amber-500/40 bg-amber-500/10 text-[12.5px]", rail ? "h-10 justify-center" : "px-3 py-2.5")}>
-                    <span className="relative flex size-2.5 shrink-0">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-70" />
-                      <span className="relative inline-flex size-2.5 rounded-full bg-primary" />
-                    </span>
-                    {rail ? null : <span className="leading-tight"><span className="font-semibold text-accent-text">Run in progress</span><br /><span className="text-muted-foreground">{runTitle(live.id)}</span></span>}
-                  </Link>
-                </Tip>
-              ) : null}
-              <div className={cn("mt-auto flex flex-col gap-3", rail ? "items-center" : "px-2")}>
-                <Tip content={tip("UI kit")} side="right">
-                  <Link href="/kit" aria-label={rail ? "UI kit" : undefined} className={cn("flex items-center gap-2 text-[12.5px] transition-colors", path.startsWith("/kit") ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
-                    <Sparkles className="size-4" />
-                    {rail ? null : "UI kit"}
-                  </Link>
-                </Tip>
-                {rail ? (
-                  <Tip content={light ? "Switch to the dark theme" : "Switch to the light theme"} side="right">
+                  )}
+                  <Tip content="UI kit">
+                    <Link href="/kit" aria-label="UI kit" className={cn("grid size-10 place-items-center rounded-full border border-border bg-card transition-[color,transform] hover:-translate-y-px", path.startsWith("/kit") ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
+                      <Sparkles className="size-4" />
+                    </Link>
+                  </Tip>
+                  <Tip content={light ? "Switch to the dark theme" : "Switch to the light theme"}>
                     <button type="button" onClick={() => setLight(!light)} aria-label={light ? "Switch to the dark theme" : "Switch to the light theme"}
-                      className="grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground">
-                      {light ? <Moon className="size-4" /> : <Sun className="size-4" />}
+                      className="grid size-10 place-items-center overflow-hidden rounded-full border border-border bg-card text-muted-foreground transition-[color,transform] hover:-translate-y-px hover:text-foreground">
+                      <motion.span key={light ? "moon" : "sun"} initial={reduce ? false : { rotate: -120, scale: 0.3, opacity: 0 }} animate={{ rotate: 0, scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 300, damping: 16 }} className="grid place-items-center">
+                        {light ? <Moon className="size-4" /> : <Sun className="size-4" />}
+                      </motion.span>
                     </button>
                   </Tip>
-                ) : (
-                  <SmearToggle checked={light} onChange={setLight} label={<span className="text-[12.5px] text-muted-foreground">Light theme</span>} />
-                )}
-                <div className={cn("flex items-center justify-between gap-2", rail && "flex-col")}>
-                  {rail ? null : <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground/80"><LayoutGrid className="size-3.5" /> Local only · 127.0.0.1</div>}
-                  <Tip content={rail ? "Expand the sidebar" : "Collapse to icons"} side="right">
-                    <button type="button" onClick={toggleRail} aria-label={rail ? "Expand the sidebar" : "Collapse the sidebar"} aria-expanded={!rail}
-                      className="grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground">
-                      {rail ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
-                    </button>
-                  </Tip>
+                  <Link href="/runs/new"
+                    className="group flex h-10 items-center gap-2 rounded-full bg-pill pl-4 pr-5 text-[13.5px] font-semibold text-pill-foreground transition-transform duration-200 hover:-translate-y-px active:translate-y-px active:scale-[.97]">
+                    <Play className="size-4 fill-current transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] group-hover:scale-125" />
+                    New run
+                  </Link>
                 </div>
               </div>
-            </aside>
+              <JourneyStrip path={path} />
+            </header>
             <main className="min-w-0 flex-1">{children}</main>
           </div>
         </Toaster>
@@ -163,23 +179,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
 export function PageHeader({ title, description, actions, back }: { title: React.ReactNode; description?: React.ReactNode; actions?: React.ReactNode; back?: React.ReactNode }) {
   return (
-    <header className="mb-6">
+    <header className="mb-7">
       {back ? <div className="mb-2 text-[13px] text-muted-foreground">{back}</div> : null}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="font-display text-[26px] font-semibold leading-tight">{title}</h1>
-          {description ? <p className="mt-1 max-w-3xl text-[14px] text-muted-foreground">{description}</p> : null}
+          <h1 className="font-display text-[34px] font-semibold leading-[1.1] tracking-tight">{title}</h1>
+          {description ? <p className="mt-2 max-w-3xl text-[15px] text-muted-foreground">{description}</p> : null}
         </div>
         {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
-      </div>
-      <div className="relative mt-5 h-px bg-border">
-        <span className="absolute -top-[3px] left-0 size-[7px] rounded-full bg-primary" />
-        <span className="absolute left-0 top-0 h-px w-28 bg-gradient-to-r from-primary to-transparent" />
       </div>
     </header>
   );
 }
 
 export function Page({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
-  return <div className={cn("mx-auto px-8 py-7", wide ? "max-w-[1600px]" : "max-w-[1240px]")}>{children}</div>;
+  return <div className={cn("tw-rise mx-auto px-8 py-8", wide ? "max-w-[1600px]" : "max-w-[1240px]")}>{children}</div>;
 }

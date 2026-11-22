@@ -4,6 +4,21 @@ All notable changes to Tripwire QA are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+**A new look for the dashboard**
+- Neutral charcoal dark theme with a vivid colour set, a matching light theme, and one round
+  typeface (Outfit) everywhere. Buttons, tabs and the navigation are pills.
+- The sidebar is now a top bar, with a four-step strip under it that shows where you are:
+  pick a project, set up the run, watch the team, read the proof.
+- Live run shows one card per agent. A wave in the agent's colour rises as it works and floods
+  the card when it finishes, and a chip pops up with what it is doing. A team ring, a five-stage
+  tracker and colour stat tiles sit above the cards. The office floor is one click away.
+- A getting started guide on the Projects page ticks itself off as you add a project, connect
+  a model, start a run and open a report.
+
 ## [0.2.0] - 2026-11-22
 
 Four ways to trust a run more: bugs have to survive an attack, testers get different angles,

@@ -99,7 +99,7 @@ function Inline({ text, runId }: { text: string; runId?: string }) {
     const at = m.index ?? 0;
     if (at > last) parts.push(text.slice(last, at));
     const [whole, code, bold, link, url, path, em] = m;
-    if (code) parts.push(<code key={k++} className="rounded-[5px] border border-border bg-secondary px-1 py-px font-mono text-[0.88em]">{code.slice(1, -1)}</code>);
+    if (code) parts.push(<code key={k++} className="rounded-[5px] border border-border bg-secondary px-1 py-px font-code text-[0.88em]">{code.slice(1, -1)}</code>);
     else if (bold) parts.push(<strong key={k++} className="font-semibold text-foreground">{bold.slice(2, -2)}</strong>);
     else if (em) parts.push(<em key={k++}>{em.slice(1, -1)}</em>);
     else if (link) {
@@ -112,8 +112,8 @@ function Inline({ text, runId }: { text: string; runId?: string }) {
       if (clean.length < url.length) parts.push(url.slice(clean.length));
     } else if (path) {
       parts.push(runId
-        ? <a key={k++} href={fileUrl(runId, path)} target="_blank" rel="noreferrer" className="font-mono text-[0.9em] text-accent-text underline-offset-2 hover:underline">{path}</a>
-        : <code key={k++} className="font-mono text-[0.9em]">{path}</code>);
+        ? <a key={k++} href={fileUrl(runId, path)} target="_blank" rel="noreferrer" className="font-code text-[0.9em] text-accent-text underline-offset-2 hover:underline">{path}</a>
+        : <code key={k++} className="font-code text-[0.9em]">{path}</code>);
     } else parts.push(whole);
     last = at + whole.length;
   }
@@ -148,7 +148,7 @@ export function Markdown({ text, runId, className, compact }: { text: string; ru
               </div>
             );
           case "code":
-            return <pre key={i} className="overflow-x-auto rounded-[10px] border border-border bg-secondary/60 p-3 font-mono text-[12px] leading-relaxed">{b.text}</pre>;
+            return <pre key={i} className="overflow-x-auto rounded-[10px] border border-border bg-secondary/60 p-3 font-code text-[12px] leading-relaxed">{b.text}</pre>;
           case "quote":
             return <blockquote key={i} className="border-l-2 border-primary/60 pl-3 text-muted-foreground">{b.lines.map((l, j) => <React.Fragment key={j}>{j ? <br /> : null}<Inline text={l} runId={runId} /></React.Fragment>)}</blockquote>;
           case "hr":

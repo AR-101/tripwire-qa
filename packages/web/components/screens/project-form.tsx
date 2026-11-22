@@ -121,7 +121,7 @@ export function ProjectFormScreen({ id }: { id?: string }) {
   };
 
   if (editing && loadError && !existing) return <Page><Empty title="That project is not here" action={<Button asChild variant="secondary"><Link href="/">Back to projects</Link></Button>}>{loadError}</Empty></Page>;
-  if (editing && !loaded) return <Page><Skeleton className="mb-6 h-16 w-1/2" /><Skeleton className="h-[480px] rounded-[16px]" /></Page>;
+  if (editing && !loaded) return <Page><Skeleton className="mb-6 h-16 w-1/2" /><Skeleton className="h-[480px] rounded-[22px]" /></Page>;
   if (editing && existing?.source === "config") {
     return (
       <Page>

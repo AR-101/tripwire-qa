@@ -48,7 +48,7 @@ export function ReplayBar({ clock, items, startMs, play, pause, seek, setSpeed, 
     <div className={cn("flex items-center gap-3 rounded-[14px] border border-border bg-card/80 px-3 py-2 backdrop-blur", className)}>
       <Tip content={clock.playing ? "Pause (space)" : atEnd ? "Replay from the start (space)" : "Play (space)"}>
         <button type="button" onClick={clock.playing ? pause : play} aria-label={clock.playing ? "Pause replay" : "Play replay"}
-          className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_18px_-8px_rgba(255,159,28,.9)] transition-transform hover:scale-105 active:scale-95">
+          className="grid size-9 shrink-0 place-items-center rounded-full bg-pill text-pill-foreground shadow-[0_6px_18px_-8px_rgba(0,0,0,.6)] transition-transform hover:scale-105 active:scale-95">
           {clock.playing ? <Pause className="size-4 fill-current" /> : atEnd ? <RotateCcw className="size-4" /> : <Play className="size-4 translate-x-px fill-current" />}
         </button>
       </Tip>

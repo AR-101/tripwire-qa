@@ -25,7 +25,7 @@ Ctrl+C in that terminal stops the dashboard and any run it started, browsers inc
 
 Do not put it behind a public proxy. It is built for one person at one computer.
 
-## The sidebar
+## The top bar
 
 | Item | Where it goes |
 |---|---|
@@ -37,7 +37,11 @@ Do not put it behind a public proxy. It is built for one person at one computer.
 | Playbooks | What each agent knows |
 | Settings | Keys, models, limits, connections, your data |
 
-While a run is going, a "Run in progress" link takes you straight to it. The sidebar also holds the Light theme switch and a collapse button.
+While a run is going, a "Run in progress" chip takes you straight to it. The bar also holds the theme button (sun or moon).
+
+Under the bar, a four-step strip shows where you are in a run: pick a project, set up the run, watch the team, read the proof. Finished steps turn green and are links back.
+
+New here? The Projects page opens with a getting started guide. It ticks itself off as you add a project, connect a model, start a run and open a report. Bring it back any time with **How it works**.
 
 ## Projects
 
@@ -61,9 +65,11 @@ Pick a project, then:
 
 One run at a time. If one is already going, stop it or let it finish first.
 
-## The QA Floor
+## Watching a run
 
-Opening a running run shows the QA Floor: a drawn office where each agent has a desk.
+Opening a run shows the team as cards, one per agent. A wave in the agent's colour rises as it uses its steps and fills the card when it finishes. A chip in the corner says what it is doing right now (thinking, clicking, typing, filing). Above the cards: a ring with one segment per agent, a five-stage tracker (Plan, Map, Test, Review, Report) and tiles for bugs, team, spend and time.
+
+Switch **Cards** to **Office** to see the QA Floor instead: a drawn office where each agent has a desk.
 
 | Room | Who works there |
 |---|---|
@@ -130,7 +136,7 @@ Settings apply to runs started from the dashboard. The CLI reads `.env` and `tri
 
 ## Light and dark
 
-The dashboard opens in the dark theme. Flip the Light theme switch in the sidebar to change it. Your choice is remembered in the browser.
+The dashboard opens in the dark theme. Press the sun or moon button in the top bar to change it. Your choice is remembered in the browser.
 
 ## Where the dashboard keeps things
 

@@ -113,7 +113,7 @@ export function BugScreen({ id, fid }: { id: string; fid: string }) {
   const [tab, setTab] = React.useState("details");
 
   if (error && !d) return <Page><Empty title="That run is not here" action={<Button asChild variant="secondary"><Link href="/runs">Back to runs</Link></Button>}>{error}</Empty></Page>;
-  if (loading || !d) return <Page wide><Skeleton className="mb-6 h-20 w-2/3" /><Skeleton className="h-[480px] rounded-[16px]" /></Page>;
+  if (loading || !d) return <Page wide><Skeleton className="mb-6 h-20 w-2/3" /><Skeleton className="h-[480px] rounded-[22px]" /></Page>;
   if (!f) return <Page><Empty title={`No finding called ${fid}`} action={<Button asChild variant="secondary"><Link href={`/runs/${id}/report`}>Back to the report</Link></Button>}>It may have been merged into another finding.</Empty></Page>;
 
   const fb = d.feedback.find((x) => x.findingId === fid && x.verdict === "not_a_bug");
@@ -238,11 +238,11 @@ export function BugScreen({ id, fid }: { id: string; fid: string }) {
                 ) : null}
                 <div className="grid gap-3 md:grid-cols-2">
                   <div className="rounded-[12px] border border-pass/30 bg-pass/5 p-3.5">
-                    <div className="mb-1 text-[12px] font-semibold uppercase tracking-[0.08em] text-pass">Expected</div>
+                    <div className="mb-1 text-[12.5px] font-semibold text-pass">Expected</div>
                     <p className="text-[13.5px] leading-relaxed">{f.expected ?? "Not written down."}</p>
                   </div>
                   <div className="rounded-[12px] border border-fail/30 bg-fail/5 p-3.5">
-                    <div className="mb-1 text-[12px] font-semibold uppercase tracking-[0.08em] text-fail">Actual</div>
+                    <div className="mb-1 text-[12.5px] font-semibold text-fail">Actual</div>
                     <p className="text-[13.5px] leading-relaxed">{f.actual ?? "Not written down."}</p>
                   </div>
                 </div>

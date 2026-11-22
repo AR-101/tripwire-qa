@@ -4,84 +4,104 @@
 
 :root {
   color-scheme: dark;
-  --background: #090B0F;
-  --foreground: #F4F1EA;
-  --card: #10141A;
-  --card-foreground: #F4F1EA;
-  --popover: #171C24;
-  --popover-foreground: #F4F1EA;
-  --primary: #FF9F1C;
-  --primary-foreground: #0E1116;
-  --secondary: #171C24;
-  --secondary-foreground: #F4F1EA;
-  --muted: #171C24;
-  --muted-foreground: #9AA3B2;
-  --accent: #1C222D;
-  --accent-foreground: #F4F1EA;
-  --accent-text: #FFB347;
-  --destructive: #EF4444;
-  --border: #252B35;
-  --input: #2A313C;
-  --ring: #FF9F1C;
-  --radius: 12px;
+  /* Neutral charcoal, never blue-gray. Panels sit one step up; colour comes from the vivid set. */
+  --background: #0E0E0F;
+  --foreground: #F5F4F0;
+  --card: #19191B;
+  --card-foreground: #F5F4F0;
+  --popover: #202023;
+  --popover-foreground: #F5F4F0;
+  --primary: #FFC234;
+  --primary-foreground: #141415;
+  --secondary: #202023;
+  --secondary-foreground: #F5F4F0;
+  --muted: #202023;
+  --muted-foreground: #9A9AA1;
+  --accent: #26262A;
+  --accent-foreground: #F5F4F0;
+  --accent-text: #FFCB52;
+  --destructive: #FF5A5F;
+  --border: #2A2A2E;
+  --input: #36363B;
+  --ring: #FFC234;
+  --radius: 14px;
+  /* The pill button: white on dark, ink on light. */
+  --pill: #F5F4F0;
+  --pill-foreground: #141415;
+  --glow-a: #2A1A14;
+  --glow-b: #1D1730;
+  --ink: #141415;
 
-  --amber-50: #FFF6E6; --amber-200: #FFD27A; --amber-400: #FFB347; --amber-500: #FF9F1C; --amber-600: #E68300; --amber-700: #B36400;
-  --signal: #22C7F0; --violet: #7C5CFF;
-  --pass: #22C55E; --fail: #EF4444; --review: #EAB308; --not-run: #8A93A3; --blocked: #A855F7;
-  --sev-critical: #DC2626; --sev-high: #F97316; --sev-medium: #EAB308; --sev-low: #64748B;
+  /* The vivid set: solid cards, agent colours, tags. Text on them is always --ink. */
+  --v-yellow: #FFC234; --v-violet: #A98BFF; --v-orange: #FF7036; --v-pink: #FF6AA9;
+  --v-lime: #C0F03C; --v-mint: #3FE0A0; --v-blue: #4BB6FF;
+
+  --amber-50: #FFF6E6; --amber-200: #FFE08A; --amber-400: #FFCB52; --amber-500: #FFC234; --amber-600: #E6A400; --amber-700: #A87400;
+  --signal: #4BB6FF; --violet: #A98BFF;
+  --pass: #3FE0A0; --fail: #FF5A5F; --review: #FFC234; --not-run: #8D8D93; --blocked: #C084FC;
+  --sev-critical: #FF4D4F; --sev-high: #FF7036; --sev-medium: #FFC234; --sev-low: #7C7C86;
 
   /* QA Floor scene */
-  --floor: #0C1016;
-  --floor-tile: #111720;
-  --floor-grid: #18202B;
-  --wall: #161C26;
-  --desk: #1E2531;
-  --desk-top: #283141;
-  --screen: #0A0E14;
-  --skin: #F4F1EA;
+  --floor: #121213;
+  --floor-tile: #18181A;
+  --floor-grid: #222225;
+  --wall: #1E1E21;
+  --desk: #29292D;
+  --desk-top: #35353A;
+  --screen: #0C0C0D;
+  --skin: #F5F4F0;
   --shadow: rgba(0, 0, 0, 0.45);
 
-  /* Charts: single-series marks use --chart-1 (validated: inside the lightness band,
-     >= 3:1 on the card). Severity marks keep their reserved tokens and always carry a label. */
-  --chart-1: #D17600;
-  --chart-track: color-mix(in oklab, #D17600 20%, var(--card));
-  --chart-grid: #252B35;
+  /* Charts: single-series marks use --chart-1. Severity marks keep their reserved tokens
+     and always carry a label. */
+  --chart-1: #E0A21A;
+  --chart-track: color-mix(in oklab, #E0A21A 20%, var(--card));
+  --chart-grid: #2A2A2E;
 }
 
 [data-theme=light] {
   color-scheme: light;
-  --background: #F6F4EF;
-  --foreground: #12151B;
+  --background: #F3F2EE;
+  --foreground: #141415;
   --card: #FFFFFF;
-  --card-foreground: #12151B;
+  --card-foreground: #141415;
   --popover: #FFFFFF;
-  --popover-foreground: #12151B;
-  --primary: #FF9F1C;
-  --primary-foreground: #12151B;
-  --secondary: #EFECE5;
-  --secondary-foreground: #12151B;
-  --muted: #EFECE5;
-  --muted-foreground: #5E6675;
-  --accent: #EDE9E0;
-  --accent-foreground: #12151B;
-  --accent-text: #B36400;
-  --border: #E6E2D9;
-  --input: #DCD7CC;
-  --ring: #E68300;
+  --popover-foreground: #141415;
+  --primary: #FFC234;
+  --primary-foreground: #141415;
+  --secondary: #ECEAE4;
+  --secondary-foreground: #141415;
+  --muted: #ECEAE4;
+  --muted-foreground: #62626A;
+  --accent: #E9E7E0;
+  --accent-foreground: #141415;
+  --accent-text: #8A5E00;
+  --destructive: #D92D34;
+  --border: #E2E0D9;
+  --input: #D2CFC6;
+  --ring: #C98F00;
+  --pill: #141415;
+  --pill-foreground: #F5F4F0;
+  --glow-a: #FFE9C7;
+  --glow-b: #E7E0FF;
 
-  --floor: #EEEAE2;
-  --floor-tile: #F4F1EA;
-  --floor-grid: #E3DED3;
-  --wall: #E6E1D7;
-  --desk: #D9D3C7;
+  --signal: #0B7FD1; --violet: #6B45E0;
+  --pass: #0E9F6E; --fail: #D92D34; --review: #B07A00; --not-run: #7C7C86; --blocked: #9333EA;
+  --sev-critical: #D92D34; --sev-high: #E0561B; --sev-medium: #B07A00; --sev-low: #6B6B75;
+
+  --floor: #ECEAE4;
+  --floor-tile: #F3F2EE;
+  --floor-grid: #E0DDD5;
+  --wall: #E4E1DA;
+  --desk: #D6D3CA;
   --desk-top: #FFFFFF;
-  --screen: #1B2230;
+  --screen: #1C1C1F;
   --skin: #FFFFFF;
-  --shadow: rgba(60, 50, 30, 0.16);
+  --shadow: rgba(40, 36, 28, 0.16);
 
-  --chart-1: #C97100;
-  --chart-track: #FCEBD2;
-  --chart-grid: #E6E2D9;
+  --chart-1: #C98F00;
+  --chart-track: #FBEFD0;
+  --chart-grid: #E2E0D9;
 }
 
 @theme inline {
@@ -123,9 +143,23 @@
   --color-amber-600: var(--amber-600);
   --color-amber-700: var(--amber-700);
 
-  --font-display: var(--font-poppins), "Segoe UI", system-ui, sans-serif;
-  --font-sans: var(--font-figtree), "Segoe UI", system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --color-pill: var(--pill);
+  --color-pill-foreground: var(--pill-foreground);
+  --color-ink: var(--ink);
+  --color-v-yellow: var(--v-yellow);
+  --color-v-violet: var(--v-violet);
+  --color-v-orange: var(--v-orange);
+  --color-v-pink: var(--v-pink);
+  --color-v-lime: var(--v-lime);
+  --color-v-mint: var(--v-mint);
+  --color-v-blue: var(--v-blue);
+
+  /* One round geometric face everywhere. "mono" is the same face with even-width figures
+     (addresses, times, model names); real code keeps a true monospace as font-code. */
+  --font-display: var(--font-outfit), "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--font-outfit), "Segoe UI", system-ui, sans-serif;
+  --font-mono: var(--font-outfit), "Segoe UI", system-ui, sans-serif;
+  --font-code: var(--font-jetbrains), ui-monospace, monospace;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: var(--radius);
@@ -140,13 +174,17 @@
   * { border-color: var(--border); }
   html, body { height: 100%; }
   body {
-    background: var(--background);
+    background:
+      radial-gradient(900px 500px at 8% -10%, var(--glow-a) 0, transparent 60%),
+      radial-gradient(700px 420px at 100% 110%, var(--glow-b) 0, transparent 60%),
+      var(--background);
+    background-attachment: fixed;
     color: var(--foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
-    font-feature-settings: "ss01", "cv11";
   }
-  h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.01em; }
+  h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.015em; }
+  .font-mono { font-variant-numeric: tabular-nums; }
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   ::selection { background: color-mix(in oklab, var(--primary) 35%, transparent); }
   .tabular { font-variant-numeric: tabular-nums; }
@@ -181,6 +219,31 @@
 .tw-step-a { animation: tw-step-a 0.3s ease-in-out infinite; }
 .tw-step-b { animation: tw-step-b 0.3s ease-in-out infinite; }
 .tw-march { animation: tw-march 0.9s linear infinite; }
+
+/* Dashboard motion: the liquid in an agent card, pop-ups, the ring and the page entrance. */
+@keyframes tw-wave { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+@keyframes tw-slosh { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(3px) } }
+@keyframes tw-rise { from { opacity: 0; transform: translateY(14px) scale(.98) } to { opacity: 1; transform: none } }
+@keyframes tw-shimmer { from { background-position: 200% 0 } to { background-position: -200% 0 } }
+@keyframes tw-bubble { 0% { transform: translateY(0) scale(.6); opacity: 0 } 20% { opacity: .7 } 100% { transform: translateY(-46px) scale(1); opacity: 0 } }
+@keyframes tw-wiggle { 0%, 100% { transform: rotate(0) } 25% { transform: rotate(-9deg) } 75% { transform: rotate(9deg) } }
+@keyframes tw-dash { to { stroke-dashoffset: -24 } }
+@keyframes tw-float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-4px) } }
+.tw-wave { animation: tw-wave 3.2s linear infinite; }
+.tw-wave-slow { animation: tw-wave 5.4s linear infinite reverse; }
+.tw-slosh { animation: tw-slosh 2.4s ease-in-out infinite; }
+.tw-rise { animation: tw-rise .55s var(--ease-out-expo) both; }
+.tw-bubble { animation: tw-bubble 2.6s ease-in infinite; }
+.tw-wiggle { animation: tw-wiggle .5s ease-in-out infinite; }
+.tw-float { animation: tw-float 3s ease-in-out infinite; }
+.tw-dash { animation: tw-dash 1s linear infinite; }
+.tw-shimmer { background-image: linear-gradient(100deg, transparent 30%, color-mix(in oklab, var(--foreground) 9%, transparent) 50%, transparent 70%); background-size: 200% 100%; animation: tw-shimmer 1.8s linear infinite; }
+/* Children of a .tw-stagger rise in one after another. */
+.tw-stagger > * { animation: tw-rise .55s var(--ease-out-expo) both; }
+.tw-stagger > *:nth-child(2) { animation-delay: .05s } .tw-stagger > *:nth-child(3) { animation-delay: .1s }
+.tw-stagger > *:nth-child(4) { animation-delay: .15s } .tw-stagger > *:nth-child(5) { animation-delay: .2s }
+.tw-stagger > *:nth-child(6) { animation-delay: .25s } .tw-stagger > *:nth-child(7) { animation-delay: .3s }
+.tw-stagger > *:nth-child(8) { animation-delay: .35s } .tw-stagger > *:nth-child(n+9) { animation-delay: .4s }
 
 /* Thin scrollbars that match the theme */
 * { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }

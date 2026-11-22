@@ -196,7 +196,7 @@ export function PlaybookScreen({ name }: { name: string }) {
   const guard = (e: React.MouseEvent) => { if (dirty && !window.confirm("Leave without saving your changes?")) e.preventDefault(); };
 
   if (error && !data) return <Page><Empty title="No playbook by that name" action={<Button asChild variant="secondary"><Link href="/playbooks">All playbooks</Link></Button>}>{error}</Empty></Page>;
-  if (loading || !data) return <Page wide><Skeleton className="mb-6 h-16 w-1/2" /><Skeleton className="h-[560px] rounded-[16px]" /></Page>;
+  if (loading || !data) return <Page wide><Skeleton className="mb-6 h-16 w-1/2" /><Skeleton className="h-[560px] rounded-[22px]" /></Page>;
 
   const shown = problems ?? (data.ok ? [] : data.problems);
   const lines = value.split("\n").length;

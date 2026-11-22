@@ -6,8 +6,8 @@ import * as React from "react";
 import { animate, motion, useMotionValue, useTransform } from "framer-motion";
 import { useReducedMotion } from "@/lib/reduced-motion";
 
-const AMBER = "#FF9F1C";
-const RED = "#EF4444";
+const AMBER = "#FFC234";
+const RED = "#FF5A5F";
 
 function wirePath(x1: number, y1: number, x2: number, y2: number, p: number, g: number, w: number) {
   if (g < 0.03) {
@@ -39,7 +39,7 @@ export function TripwireWire({ x1, y1, x2, y2, snapKey, snapAt = 0.5, thickness 
   const first = React.useRef(true);
   const d = useTransform<number, string>([gap, wob], ([g, w]) => wirePath(x1, y1, x2, y2, at.current, g, w));
   const stroke = useTransform(heat, [0, 1], [AMBER, RED]);
-  const glow = useTransform(heat, [0, 1], ["drop-shadow(0 0 3px rgba(255,159,28,.55))", "drop-shadow(0 0 7px rgba(239,68,68,.9))"]);
+  const glow = useTransform(heat, [0, 1], ["drop-shadow(0 0 3px rgba(255,194,52,.55))", "drop-shadow(0 0 7px rgba(255,90,95,.9))"]);
 
   React.useEffect(() => {
     if (first.current) { first.current = false; return; }

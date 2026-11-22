@@ -362,7 +362,7 @@ export function SettingsScreen() {
       <div className="flex items-start gap-8">
         <SectionNav ready={!!data} />
         <div className="min-w-0 flex-1 space-y-4">
-          {loading || !data ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-[200px] rounded-[16px]" />) : (
+          {loading || !data ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-[200px] rounded-[22px]" />) : (
             <>
               <Section id="keys" icon={<KeyRound />} title="API keys"
                 intro={<>App mode calls these providers with your own keys. Keys saved here are encrypted on this computer and never shown again, not even to you. A key here takes over from <span className="font-mono text-[12.5px]">.env</span>.</>}>

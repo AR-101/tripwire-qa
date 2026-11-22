@@ -257,7 +257,7 @@ export function RegressionScreen() {
         </div>
       ) : null}
       {loading && !data ? (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-[220px] rounded-[16px]" />)}</div>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-[220px] rounded-[22px]" />)}</div>
       ) : shown.length ? (
         <motion.div layout={!reduce} className="grid items-stretch gap-3 md:grid-cols-2 xl:grid-cols-3">
           <AnimatePresence initial={false}>

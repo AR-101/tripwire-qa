@@ -4,13 +4,13 @@ import { cn } from "@/lib/utils";
 
 // ---------- Card ----------
 export function Card({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("rounded-[16px] border border-border bg-card text-card-foreground", className)} {...p} />;
+  return <div className={cn("rounded-[22px] border border-border bg-card text-card-foreground", className)} {...p} />;
 }
 export function CardHeader({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={cn("flex flex-col gap-1 p-5 pb-3", className)} {...p} />;
 }
 export function CardTitle({ className, ...p }: React.HTMLAttributes<HTMLHeadingElement>) {
-  return <h3 className={cn("font-display text-[15px] font-semibold leading-tight", className)} {...p} />;
+  return <h3 className={cn("font-display text-[16px] font-semibold leading-tight", className)} {...p} />;
 }
 export function CardDescription({ className, ...p }: React.HTMLAttributes<HTMLParagraphElement>) {
   return <p className={cn("text-[13px] text-muted-foreground", className)} {...p} />;
@@ -45,18 +45,18 @@ export function Badge({ className, tone, ...p }: React.HTMLAttributes<HTMLSpanEl
 
 // ---------- Form controls ----------
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) => (
-  <input ref={ref} className={cn("h-10 w-full rounded-[10px] border border-input bg-background/60 px-3 text-sm outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground/70 focus:border-ring focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--ring)_25%,transparent)] disabled:opacity-50", className)} {...p} />
+  <input ref={ref} className={cn("h-10 w-full rounded-[14px] border border-input bg-background/60 px-3 text-sm outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground/70 focus:border-ring focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--ring)_25%,transparent)] disabled:opacity-50", className)} {...p} />
 ));
 Input.displayName = "Input";
 
 export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(({ className, ...p }, ref) => (
-  <textarea ref={ref} className={cn("w-full rounded-[10px] border border-input bg-background/60 px-3 py-2 text-sm outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground/70 focus:border-ring focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--ring)_25%,transparent)]", className)} {...p} />
+  <textarea ref={ref} className={cn("w-full rounded-[14px] border border-input bg-background/60 px-3 py-2 text-sm outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground/70 focus:border-ring focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--ring)_25%,transparent)]", className)} {...p} />
 ));
 Textarea.displayName = "Textarea";
 
 export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(({ className, children, ...p }, ref) => (
-  <select ref={ref} className={cn("h-10 w-full appearance-none rounded-[10px] border border-input bg-background/60 bg-[length:14px] bg-[right_10px_center] bg-no-repeat px-3 pr-8 text-sm outline-none focus:border-ring", className)}
-    style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239AA3B2' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")" }} {...p}>
+  <select ref={ref} className={cn("h-10 w-full appearance-none rounded-[14px] border border-input bg-background/60 bg-[length:14px] bg-[right_10px_center] bg-no-repeat px-3 pr-8 text-sm outline-none focus:border-ring", className)}
+    style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239A9AA1' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")" }} {...p}>
     {children}
   </select>
 ));
@@ -77,17 +77,17 @@ export function Field({ label, hint, error, children, className }: { label: Reac
 }
 
 export function Skeleton({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("animate-pulse rounded-md bg-muted", className)} {...p} />;
+  return <div className={cn("tw-shimmer rounded-[14px] bg-muted", className)} {...p} />;
 }
 
 export function Kbd({ children }: { children: React.ReactNode }) {
-  return <kbd className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">{children}</kbd>;
+  return <kbd className="rounded-md border border-border bg-secondary px-1.5 py-0.5 font-code text-[11px] text-muted-foreground">{children}</kbd>;
 }
 
 export function Empty({ icon, title, children, action }: { icon?: React.ReactNode; title: string; children?: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-[16px] border border-dashed border-border px-6 py-14 text-center">
-      {icon ? <div className="text-muted-foreground [&_svg]:size-8">{icon}</div> : null}
+    <div className="flex flex-col items-center justify-center gap-3 tw-rise rounded-[22px] border border-dashed border-input bg-card/40 px-6 py-14 text-center">
+      {icon ? <div className="tw-float grid size-14 place-items-center rounded-[18px] bg-secondary text-foreground [&_svg]:size-6">{icon}</div> : null}
       <h3 className="font-display text-base font-semibold">{title}</h3>
       {children ? <div className="max-w-md text-sm text-muted-foreground">{children}</div> : null}
       {action}
@@ -124,7 +124,7 @@ export function Callout({ tone = "info", title, icon, children, className, actio
   tone?: keyof typeof CALLOUT; title?: React.ReactNode; icon?: React.ReactNode; children?: React.ReactNode; className?: string; action?: React.ReactNode;
 }) {
   return (
-    <div role={tone === "error" ? "alert" : undefined} className={cn("flex items-start gap-3 rounded-[12px] border px-4 py-3 text-[13px]", CALLOUT[tone], className)}>
+    <div role={tone === "error" ? "alert" : undefined} className={cn("flex items-start gap-3 rounded-[22px] border px-4 py-3 text-[13px]", CALLOUT[tone], className)}>
       {icon ? <div className={cn("mt-0.5 shrink-0 [&_svg]:size-4", tone === "error" ? "text-fail" : tone === "warn" ? "text-review" : tone === "success" ? "text-pass" : "text-signal")}>{icon}</div> : null}
       <div className="min-w-0 flex-1">
         {title ? <div className="font-semibold text-foreground">{title}</div> : null}

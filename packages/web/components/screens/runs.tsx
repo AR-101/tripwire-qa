@@ -29,7 +29,7 @@ export function RunsScreen() {
 
   return (
     <Page wide>
-      <PageHeader title="Runs" description="Every run on this computer, from the dashboard, the CLI or Claude Code. Open one to replay it on the QA Floor."
+      <PageHeader title="Runs" description="Every run on this computer, from the dashboard, the CLI or Claude Code. Open one to replay it and watch the team work."
         actions={<Button asChild><Link href="/runs/new"><Play className="fill-current" /> New run</Link></Button>} />
       {error ? <Callout tone="error" title="Could not load runs" className="mb-4">{error}</Callout> : null}
       {runs.length ? (

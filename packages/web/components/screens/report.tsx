@@ -21,7 +21,9 @@ import { download, megabytes } from "@/lib/download";
 import { Markdown, section } from "@/components/ui/markdown";
 import { SpringTabs } from "@/components/motion/spring-tabs";
 import { VerdictReveal } from "@/components/motion/stamps";
-import { MeterList, SeverityBars, StatTile, type MeterRow } from "@/components/charts/meter-list";
+import { MeterList, SeverityBars, type MeterRow } from "@/components/charts/meter-list";
+import { ColorTile } from "@/components/run/agent-cards";
+import { Bug, Coins, ListChecks, Timer } from "lucide-react";
 import { CoverageMatrix, coverageStatus } from "@/components/run/coverage";
 import { kindLabel } from "@/components/run/runs-table";
 import { TicketChip, TicketDialog } from "@/components/run/ticket-dialog";
@@ -144,7 +146,7 @@ export function ReportScreen({ id }: { id: string }) {
   const [full, setFull] = React.useState(false);
 
   if (error && !d) return <Page><Empty title="No report for that run" action={<Button asChild variant="secondary"><Link href="/runs">Back to runs</Link></Button>}>{error}</Empty></Page>;
-  if (loading || !d) return <Page wide><Skeleton className="mb-6 h-16 w-1/2" /><Skeleton className="mb-4 h-[180px] rounded-[16px]" /><Skeleton className="h-[420px] rounded-[16px]" /></Page>;
+  if (loading || !d) return <Page wide><Skeleton className="mb-6 h-16 w-1/2" /><Skeleton className="mb-4 h-[180px] rounded-[22px]" /><Skeleton className="h-[420px] rounded-[22px]" /></Page>;
 
   const s = d.summary;
   const clipOf = new Map((d.clips ?? []).map((c) => [c.findingId, c]));
@@ -186,7 +188,7 @@ export function ReportScreen({ id }: { id: string }) {
 
   return (
     <Page wide>
-      <PageHeader back={<Link href={`/runs/${id}`} className="inline-flex items-center gap-1 hover:text-foreground"><ArrowLeft className="size-3.5" /> Back to the floor</Link>}
+      <PageHeader back={<Link href={`/runs/${id}`} className="inline-flex items-center gap-1 hover:text-foreground"><ArrowLeft className="size-3.5" /> Back to the run</Link>}
         title={`${s.project} report`}
         description={<>{kindLabel(s)} · {runTitle(id)}{s.target ? <> · <span className="font-mono text-[13px]">{s.target}</span></> : null}</>}
         actions={
@@ -208,10 +210,10 @@ export function ReportScreen({ id }: { id: string }) {
           <VerdictReveal verdict={s.verdict ?? "Incomplete"} detail={verdictReason ? <Markdown text={verdictReason} compact /> : s.status === "stopped" ? "This run was stopped before the team finished." : undefined} />
         </Card>
         <div className="grid grid-cols-2 gap-3">
-          <StatTile label="Confirmed bugs" value={s.findings.bugs} sub={`${s.findings.needsReview} ${s.findings.needsReview === 1 ? "needs" : "need"} review · ${s.findings.observations} ${s.findings.observations === 1 ? "note" : "notes"}`} />
-          <StatTile label="Spend" value={money(s.costUsd)} sub={s.budgetUsd ? `of a ${money(s.budgetUsd)} cap` : "no cap set"} />
-          <StatTile label="Took" value={took} sub={`${s.agents} agents on the team`} />
-          <StatTile label="Coverage" value={covCounts ? `${covCounts.passed} of ${covTotal} passed` : "-"} sub={covCounts ? `${covCounts.failed} failed · ${covCounts.notrun} not run` : "no matrix written"} />
+          <ColorTile color="pink" label="Confirmed bugs" icon={<Bug />} sub={`${s.findings.needsReview} ${s.findings.needsReview === 1 ? "needs" : "need"} review · ${s.findings.observations} ${s.findings.observations === 1 ? "note" : "notes"}`}>{s.findings.bugs}</ColorTile>
+          <ColorTile color="yellow" label="Spend" icon={<Coins />} sub={s.budgetUsd ? `of a ${money(s.budgetUsd)} cap` : "no cap set"}>{money(s.costUsd)}</ColorTile>
+          <ColorTile color="blue" label="Took" icon={<Timer />} sub={`${s.agents} agents on the team`}>{took}</ColorTile>
+          <ColorTile color="mint" label="Checks passed" icon={<ListChecks />} sub={covCounts ? `${covCounts.failed} failed · ${covCounts.notrun} not run` : "no matrix written"}>{covCounts ? <>{covCounts.passed}<span className="text-[20px] text-ink/60">/{covTotal}</span></> : "-"}</ColorTile>
         </div>
       </div>
 

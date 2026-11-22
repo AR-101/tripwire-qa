@@ -3,17 +3,18 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, FileCode2, FolderPlus, Globe, KeyRound, Pencil, Play, Route, Settings2, Trash2 } from "lucide-react";
+import { ArrowRight, Bug, Coins, FileCode2, FolderPlus, Gavel, History, Lightbulb, Globe, KeyRound, Pencil, Play, Route, Settings2, Trash2 } from "lucide-react";
 import type { Project, RunSummary } from "@/lib/types";
 import { api, useApi } from "@/lib/api";
 import { ago, money, runTitle } from "@/lib/utils";
 import { Page, PageHeader } from "@/components/shell/app-shell";
 import { DataNotice } from "@/components/shell/data-notice";
+import { GettingStarted, useGuide } from "@/components/shell/getting-started";
 import { Button } from "@/components/ui/button";
 import { Badge, Callout, Card, Empty, Skeleton, SubHead } from "@/components/ui/primitives";
 import { SpringButton } from "@/components/motion/spring-button";
 import { useToast } from "@/components/motion/toast";
-import { StatTile } from "@/components/charts/meter-list";
+import { ColorTile } from "@/components/run/agent-cards";
 import { RunState, RunsTable, SeverityLine } from "@/components/run/runs-table";
 
 export const envTone = (env: string) => (env === "production" ? "fail" : env === "preview" ? "signal" : "neutral") as "fail" | "signal" | "neutral";
@@ -27,7 +28,7 @@ export function SourceBadge({ source }: { source: Project["source"] }) {
 function ProjectCard({ p }: { p: Project }) {
   const last = p.lastRun ?? null;
   return (
-    <Card className="group relative flex flex-col overflow-hidden p-5 transition-[border-color,transform] hover:-translate-y-0.5 hover:border-input">
+    <Card className="group relative flex flex-col overflow-hidden p-5 transition-[border-color,transform] duration-300 hover:-translate-y-1.5 hover:border-input">
       {/* the taut line: tightens across the top on hover */}
       <span aria-hidden className="absolute inset-x-5 top-0 h-px origin-left scale-x-[0.18] bg-gradient-to-r from-primary to-primary/0 transition-transform duration-500 ease-out group-hover:scale-x-100" />
       <div className="flex items-start justify-between gap-3">
@@ -65,16 +66,21 @@ function ProjectCard({ p }: { p: Project }) {
 
 export function ProjectsScreen() {
   const { data, error, loading } = useApi<Project[]>("/api/projects");
+  const [guide, setGuide] = useGuide();
   return (
     <Page>
       <PageHeader title="Projects" description="Everything your QA team tests. Pick one to start a run, or add a new site."
-        actions={<Button asChild><Link href="/projects/new"><FolderPlus /> Add a project</Link></Button>} />
+        actions={<>
+          <Button variant="secondary" onClick={() => setGuide(guide === "open" ? "closed" : "open")}><Lightbulb /> How it works</Button>
+          <Button asChild><Link href="/projects/new"><FolderPlus /> Add a project</Link></Button>
+        </>} />
+      <GettingStarted pref={guide} onClose={() => setGuide("closed")} className="mb-6" />
       <DataNotice compact className="mb-6" />
       {error ? <Callout tone="error" title="Could not load projects" className="mb-4">{error}</Callout> : null}
       {loading && !data ? (
-        <div className="grid gap-4 lg:grid-cols-2"><Skeleton className="h-[220px] rounded-[16px]" /><Skeleton className="h-[220px] rounded-[16px]" /></div>
+        <div className="grid gap-4 lg:grid-cols-2"><Skeleton className="h-[220px] rounded-[22px]" /><Skeleton className="h-[220px] rounded-[22px]" /></div>
       ) : data?.length ? (
-        <div className="grid gap-4 lg:grid-cols-2">{data.map((p) => <ProjectCard key={p.id} p={p} />)}</div>
+        <div className="tw-stagger grid gap-4 lg:grid-cols-2">{data.map((p) => <ProjectCard key={p.id} p={p} />)}</div>
       ) : (
         <Empty icon={<FolderPlus />} title="No projects yet" action={<Button asChild><Link href="/projects/new">Add your first project</Link></Button>}>
           Add a site you own (or have permission to test), or describe it in tripwire.config.ts and it shows up here on its own.
@@ -97,7 +103,7 @@ export function ProjectScreen({ id }: { id: string }) {
   if (error && !p) {
     return <Page><Empty title="That project is not here" action={<Button asChild variant="secondary"><Link href="/">Back to projects</Link></Button>}>{error}</Empty></Page>;
   }
-  if (loading || !p) return <Page><Skeleton className="mb-6 h-20 w-1/2" /><Skeleton className="h-[320px] rounded-[16px]" /></Page>;
+  if (loading || !p) return <Page><Skeleton className="mb-6 h-20 w-1/2" /><Skeleton className="h-[320px] rounded-[22px]" /></Page>;
 
   const runs = Array.isArray(p.runs) ? p.runs : [];
   const spent = runs.reduce((n, r) => n + (r.costUsd ?? 0), 0);
@@ -136,11 +142,11 @@ export function ProjectScreen({ id }: { id: string }) {
         </Callout>
       ) : null}
 
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Runs" value={runs.length} sub={last ? `last one ${ago(last.startedAt)}` : "none yet"} />
-        <StatTile label="Last verdict" value={last?.verdict ?? "-"} sub={last ? runTitle(last.id) : undefined} />
-        <StatTile label="Bugs in the last run" value={last ? last.findings.bugs : "-"} sub={last ? <SeverityLine severity={last.severity} /> : undefined} />
-        <StatTile label="Spent on this project" value={money(spent)} sub={p.budgetUsd ? `default cap ${money(p.budgetUsd)} a run` : "no default cap"} />
+      <div className="tw-stagger mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <ColorTile color="violet" label="Runs" icon={<History />} sub={last ? `last one ${ago(last.startedAt)}` : "none yet"}>{runs.length}</ColorTile>
+        <ColorTile small color="lime" label="Last verdict" icon={<Gavel />} sub={last ? runTitle(last.id) : undefined}>{last?.verdict ?? "-"}</ColorTile>
+        <ColorTile color="pink" label="Bugs in the last run" icon={<Bug />} sub={last ? `${Object.entries(last.severity ?? {}).filter(([, v]) => v).map(([k, v]) => `${v} ${k}`).join(" · ") || "none"}` : undefined}>{last ? last.findings.bugs : "-"}</ColorTile>
+        <ColorTile color="yellow" label="Spent on this project" icon={<Coins />} sub={p.budgetUsd ? `default cap ${money(p.budgetUsd)} a run` : "no default cap"}>{money(spent)}</ColorTile>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">

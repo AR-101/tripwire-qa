@@ -108,9 +108,9 @@ export function BudgetMeter({ used, budget, className }: { used: number; budget?
 /** Stat tile: sentence-case label, a proportional-figure value, an optional sub line. */
 export function StatTile({ label, value, sub, className, children }: { label: string; value: React.ReactNode; sub?: React.ReactNode; className?: string; children?: React.ReactNode }) {
   return (
-    <div className={cn("rounded-[14px] border border-border bg-card px-4 py-3", className)}>
+    <div className={cn("rounded-[22px] border border-border bg-secondary/60 px-4 py-3.5 transition-transform duration-300 hover:-translate-y-0.5", className)}>
       <div className="text-[12px] text-muted-foreground">{label}</div>
-      <div className="mt-1 truncate font-sans text-[20px] font-semibold leading-tight text-foreground">{value}</div>
+      <div className="mt-1 truncate font-display text-[22px] font-semibold leading-tight text-foreground">{value}</div>
       {sub ? <div className="mt-0.5 text-[12px] text-muted-foreground">{sub}</div> : null}
       {children}
     </div>

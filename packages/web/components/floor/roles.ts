@@ -30,6 +30,25 @@ const ROLES: Record<string, Role> = {
 };
 const CUSTOM = ["#F472B6", "#818CF8", "#2DD4BF", "#FBBF24", "#A78BFA", "#67E8F9"];
 
+/** The vivid card colour a role wears on the Live run cards (a CSS variable, so it follows
+ *  the theme). Several roles share a colour; the card always carries the name too. */
+const VIVID: Record<string, string> = {
+  lead: "yellow", recon: "blue", "change-impact": "blue", functional: "violet", "end-to-end": "mint", exploratory: "pink",
+  "cross-browser": "lime", payments: "orange", forms: "blue", api: "mint", smoke: "orange", performance: "lime",
+  "security-hygiene": "violet", "usability-accessibility": "pink", regression: "violet", reviewer: "lime", skeptic: "orange",
+  "crowd-user": "mint", report: "yellow",
+};
+const VIVID_ORDER = ["violet", "pink", "mint", "blue", "orange", "lime", "yellow"];
+export function vividOf(type: string): string {
+  let name = VIVID[type];
+  if (!name) {
+    let h = 0;
+    for (const c of type) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    name = VIVID_ORDER[h % VIVID_ORDER.length];
+  }
+  return `var(--v-${name})`;
+}
+
 export function roleOf(type: string): Role {
   const known = ROLES[type];
   if (known) return known;

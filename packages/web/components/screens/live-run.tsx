@@ -5,7 +5,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Radio, Square, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bug, Coins, LayoutGrid, Radio, Square, Timer, Users, Warehouse, WifiOff } from "lucide-react";
 import type { Moment, RunModel } from "@/lib/run-state";
 import type { RunDetail } from "@/lib/types";
 import { api, useApi } from "@/lib/api";
@@ -27,6 +27,8 @@ import { BudgetMeter, MeterList, SeverityBars, StatTile } from "@/components/cha
 import { ActivityFeed, AgentDialog, FindingsList, ImageLightbox, ReporterChat, TeamTree, type FeedFilter } from "@/components/run/panels";
 import { CoverageMatrix } from "@/components/run/coverage";
 import { CrowdPanel } from "@/components/run/challenge";
+import { AgentCards, ColorTile, StageTrack, TeamRing, stageLine, stageOf } from "@/components/run/agent-cards";
+import { Segmented } from "@/components/motion/segmented";
 
 function useTicker(on: boolean, ms = 1000) {
   const [, set] = React.useState(0);
@@ -53,15 +55,6 @@ function useMomentReactions(model: RunModel, version: number, onVerdict: (v: str
   }, [model, version, toast, onVerdict]);
 }
 
-function TopStat({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
-  return (
-    <div className={cn("min-w-0", className)}>
-      <div className="text-[11.5px] text-muted-foreground">{label}</div>
-      <div className="text-[15px] font-semibold leading-tight">{children}</div>
-    </div>
-  );
-}
-
 export function LiveRunScreen({ id }: { id: string }) {
   const router = useRouter();
   const toast = useToast();
@@ -75,6 +68,10 @@ export function LiveRunScreen({ id }: { id: string }) {
   const [feedFilter, setFeedFilter] = React.useState<FeedFilter>("all");
   const [verdict, setVerdict] = React.useState<string | null>(null);
   const [stopping, setStopping] = React.useState(false);
+  // Cards or the office floor. The choice is remembered on this computer.
+  const [view, setViewState] = React.useState<"cards" | "office">("cards");
+  React.useEffect(() => { try { if (localStorage.getItem("tw-run-view") === "office") setViewState("office"); } catch {} }, []);
+  const setView = (v: "cards" | "office") => { setViewState(v); try { localStorage.setItem("tw-run-view", v); } catch {} };
   useTicker(live);
   useMomentReactions(model, version, React.useCallback((v: string) => setVerdict(v), []));
 
@@ -97,7 +94,7 @@ export function LiveRunScreen({ id }: { id: string }) {
   if (mode === "loading" || !summary) {
     return (
       <Page wide>
-        <Skeleton className="mb-4 h-16 w-full rounded-[16px]" />
+        <Skeleton className="mb-4 h-16 w-full rounded-[22px]" />
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_360px]"><Skeleton className="aspect-[1120/600] w-full rounded-[18px]" /><Skeleton className="h-[540px] rounded-[18px]" /></div>
       </Page>
     );
@@ -119,6 +116,9 @@ export function LiveRunScreen({ id }: { id: string }) {
   const project = summary.project;
   const kindLabel = summary.kind === "full" ? "Full run" : summary.kind === "smoke" ? "Smoke run" : summary.kind === "regression" ? "Regression run" : summary.kind === "pr" ? (summary.prNumber ? `PR #${summary.prNumber}` : "Branch run") : summary.kind;
   const selectedAgent = selected ? model.agents.get(selected) : undefined;
+  const ended = mode === "replay" ? replay.clock.t >= replay.clock.duration : summary.status !== "running";
+  const stage = stageOf(model, ended || !!model.verdict);
+  const testers = Math.max(0, team.length - 1);
 
   const stop = async () => {
     setStopping(true);
@@ -134,70 +134,82 @@ export function LiveRunScreen({ id }: { id: string }) {
 
   return (
     <Page wide>
-      {/* ---------- top bar ---------- */}
-      <div className="sticky top-0 z-30 -mx-8 mb-4 border-b border-border bg-background/85 px-8 py-3 backdrop-blur">
-        <div className="flex items-center gap-4">
-          <Link href="/runs" className="grid size-9 shrink-0 place-items-center rounded-full border border-border text-muted-foreground transition-colors hover:text-foreground" aria-label="Back to runs"><ArrowLeft className="size-4" /></Link>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate font-display text-[19px] font-semibold leading-tight">{project}</h1>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12.5px] text-muted-foreground">
-              <Badge tone="neutral">{kindLabel}</Badge>
-              {mode === "replay" ? <Badge tone="signal">Replay</Badge> : <StatusPill status={summary.status} />}
-              <ModeBadge mode={summary.mode} />
-              {shownVerdict ? <VerdictBadge verdict={shownVerdict} /> : null}
-              <span className="ml-1 truncate">{runTitle(id)}{summary.target ? <> · <span className="font-mono">{summary.target}</span></> : null}</span>
-            </div>
-          </div>
-          <div className="hidden items-center gap-6 xl:flex">
-            <TopStat label={mode === "replay" ? "Replay time" : "Elapsed"}><span className="font-mono tabular">{duration(elapsed)}</span></TopStat>
-            <TopStat label="Tokens"><CountUp value={tokens} format={(n) => compact(Math.round(n))} /></TopStat>
-            <TopStat label={budget ? `Cost of ${money(budget)}` : "Cost"} className="w-[120px]">
-              <CountUp value={cost} format={(n) => money(n)} />
-              <BudgetMeter used={cost} budget={budget} className="mt-1 h-1.5" />
-            </TopStat>
-            <TopStat label="Team">{busy} busy <span className="text-[12.5px] font-normal text-muted-foreground">of {Math.max(0, team.length - 1)}</span></TopStat>
-            <TopStat label="Bugs"><span className={cn(bugs.length && "text-fail")}>{bugs.length}</span></TopStat>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {live && summary.stoppable ? (
-              <SpringButton variant="danger" disabled={stopping || model.stopping} onClick={() => void stop()}
-                confirm={<><Square className="size-3.5 fill-current" /> Press again to stop</>}>
-                <Square className="size-3.5 fill-current" /> {stopping || model.stopping ? "Stopping" : "Stop"}
-              </SpringButton>
-            ) : null}
-            {summary.hasReport || detail?.report.html ? (
-              <Button asChild variant={live ? "secondary" : "default"}><Link href={`/runs/${id}/report`}>Report <ArrowRight className="size-4" /></Link></Button>
-            ) : null}
+      {/* ---------- title row ---------- */}
+      <div className="mb-5 flex items-center gap-4">
+        <Link href="/runs" className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-card text-muted-foreground transition-[color,transform] hover:-translate-x-0.5 hover:text-foreground" aria-label="Back to runs"><ArrowLeft className="size-4" /></Link>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-display text-[28px] font-semibold leading-tight tracking-tight">{project}</h1>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
+            <Badge tone="neutral">{kindLabel}</Badge>
+            {mode === "replay" ? <Badge tone="signal">Replay</Badge> : <StatusPill status={summary.status} />}
+            <ModeBadge mode={summary.mode} />
+            {shownVerdict ? <VerdictBadge verdict={shownVerdict} /> : null}
+            <span className="ml-1 truncate">{runTitle(id)}{summary.target ? <> · {summary.target}</> : null}</span>
           </div>
         </div>
-        <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 pl-[52px] text-[12.5px] text-muted-foreground xl:hidden">
-          <span>{mode === "replay" ? "Replay" : "Elapsed"} <b className="font-mono font-semibold text-foreground">{duration(elapsed)}</b></span>
-          <span>Tokens <b className="font-semibold text-foreground">{compact(tokens)}</b></span>
-          <span>Cost <b className="font-semibold text-foreground">{money(cost)}</b>{budget ? ` of ${money(budget)}` : ""}</span>
-          <span>Team <b className="font-semibold text-foreground">{busy}</b> busy of {Math.max(0, team.length - 1)}</span>
-          <span>Bugs <b className={cn("font-semibold", bugs.length ? "text-fail" : "text-foreground")}>{bugs.length}</b></span>
+        <div className="flex shrink-0 items-center gap-2">
+          {live && summary.stoppable ? (
+            <SpringButton variant="danger" disabled={stopping || model.stopping} onClick={() => void stop()}
+              confirm={<><Square className="size-3.5 fill-current" /> Press again to stop</>}>
+              <Square className="size-3.5 fill-current" /> {stopping || model.stopping ? "Stopping" : "Stop"}
+            </SpringButton>
+          ) : null}
+          {summary.hasReport || detail?.report.html ? (
+            <Button asChild variant={live ? "secondary" : "default"}><Link href={`/runs/${id}/report`}>Report <ArrowRight className="size-4" /></Link></Button>
+          ) : null}
         </div>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* ---------- left: floor, replay, tabs ---------- */}
         <div className="min-w-0 space-y-3">
-          <div className="relative overflow-hidden rounded-[18px] border border-border" style={{ background: "var(--floor)" }}>
-            <QAFloor model={model} version={version} runId={id} budgetUsd={budget} selectedAgent={selected}
-              onSelectAgent={setSelected} onSelectFinding={(fid) => router.push(`/runs/${id}/bugs/${fid}`)} className="h-auto w-full" />
+          {/* what is happening, in one glance: the ring, a sentence and the five stages */}
+          <Card className="flex flex-wrap items-center gap-x-7 gap-y-4 p-5">
+            <TeamRing team={team} />
+            <div className="min-w-[280px] flex-1">
+              <div className="text-[12.5px] font-semibold text-muted-foreground">{mode === "replay" ? "Replaying this run" : live ? "Happening now" : "How it went"}</div>
+              <p className="mt-1 font-display text-[24px] font-semibold leading-tight tracking-tight">{stageLine(model, stage, shownVerdict)}</p>
+              <div className="mt-4 max-w-[560px]"><StageTrack stage={stage} /></div>
+            </div>
+          </Card>
+
+          {mode === "replay" ? (
+            <ReplayBar clock={replay.clock} items={replay.items} startMs={replay.startMs} play={replay.play} pause={replay.pause} seek={replay.seek} setSpeed={replay.setSpeed} />
+          ) : null}
+
+          <div className="tw-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <ColorTile color="pink" label="Bugs caught" icon={<Bug />} bump={bugs.length} sub={bugs.length ? Object.entries(sevCounts).map(([k, v]) => `${v} ${k}`).join(" · ") : "none confirmed yet"}>{bugs.length}</ColorTile>
+            <ColorTile color="violet" label="Team" icon={<Users />} bump={busy} sub={`${busy} busy of ${testers}`}>{testers}</ColorTile>
+            <ColorTile color="yellow" label={budget ? `Spent of ${money(budget)}` : "Spent"} icon={<Coins />} sub={<><CountUp value={tokens} format={(n) => compact(Math.round(n))} /> tokens</>}>
+              <CountUp value={cost} format={(n) => money(n)} />
+              <BudgetMeter used={cost} budget={budget} className="mt-2 h-1.5 bg-ink/15!" />
+            </ColorTile>
+            <ColorTile color="blue" label={mode === "replay" ? "Replay time" : "Time"} icon={<Timer />} sub={live ? "and counting" : "start to finish"}>{duration(elapsed)}</ColorTile>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 pt-1">
+            <h2 className="font-display text-[18px] font-semibold">{view === "cards" ? "The team" : "The office"}</h2>
+            <Segmented ariaLabel="How to show the team" size="sm" value={view} onChange={setView}
+              options={[{ id: "cards", label: "Cards", icon: <LayoutGrid className="size-3.5" /> }, { id: "office", label: "Office", icon: <Warehouse className="size-3.5" /> }]} />
+          </div>
+
+          <div className={cn("relative", view === "office" && "overflow-hidden rounded-[22px] border border-border")} style={view === "office" ? { background: "var(--floor)" } : undefined}>
+            {view === "cards" ? <AgentCards team={team} selected={selected} onSelect={setSelected} live={live} /> : (
+              <QAFloor model={model} version={version} runId={id} budgetUsd={budget} selectedAgent={selected}
+                onSelectAgent={setSelected} onSelectFinding={(fid) => router.push(`/runs/${id}/bugs/${fid}`)} className="h-auto w-full" />
+            )}
             {mode === "live" ? (
-              // Bottom right: the corridor's far corner is the one spot on the floor no room label or agent uses.
-              <div className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full border border-border bg-card/85 px-2.5 py-1 text-[11.5px] font-medium backdrop-blur">
+              <div className={cn("flex items-center gap-1.5 rounded-full border border-border bg-card/85 px-2.5 py-1 text-[11.5px] font-medium backdrop-blur", view === "office" ? "absolute bottom-3 right-3" : "mt-3 w-fit")}>
                 {connected ? <><Radio className="size-3.5 text-fail" /> Live</> : summary.status === "running" ? <><WifiOff className="size-3.5 text-review" /> Reconnecting</> : <>Run ended</>}
               </div>
             ) : null}
             {verdict ? (
-              <div className="absolute inset-0 z-20 grid place-items-center bg-background/55 p-6 backdrop-blur-[3px]">
+              <div className="absolute inset-0 z-40 grid place-items-center rounded-[22px] bg-background/65 p-6 backdrop-blur-[4px]">
                 <div className="w-full max-w-xl">
                   <VerdictReveal replayKey={verdict} verdict={verdict}
                     detail={`${model.compiled?.confirmed ?? bugs.length} confirmed bug${(model.compiled?.confirmed ?? bugs.length) === 1 ? "" : "s"}, ${findings.length} findings in all, ${money(cost)} spent.`} />
                   <div className="mt-3 flex justify-end gap-2">
-                    <Button variant="secondary" onClick={() => setVerdict(null)}>Back to the floor</Button>
+                    <Button variant="secondary" onClick={() => setVerdict(null)}>Back to the team</Button>
                     {summary.hasReport || detail?.report.html ? <Button asChild><Link href={`/runs/${id}/report`}>Open the report <ArrowRight className="size-4" /></Link></Button> : null}
                   </div>
                 </div>
@@ -205,9 +217,6 @@ export function LiveRunScreen({ id }: { id: string }) {
             ) : null}
           </div>
 
-          {mode === "replay" ? (
-            <ReplayBar clock={replay.clock} items={replay.items} startMs={replay.startMs} play={replay.play} pause={replay.pause} seek={replay.seek} setSpeed={replay.setSpeed} />
-          ) : null}
 
           <Card className="@container p-4">
             <SpringTabs value={tab} onChange={setTab} tabs={[
@@ -232,7 +241,7 @@ export function LiveRunScreen({ id }: { id: string }) {
         </div>
 
         {/* ---------- right: board, activity, ask ---------- */}
-        <Card className="flex h-[560px] min-h-[480px] flex-col p-3 xl:sticky xl:top-[92px] xl:h-[calc(100vh-108px)]">
+        <Card className="flex h-[560px] min-h-[480px] flex-col p-3 xl:sticky xl:top-[124px] xl:h-[calc(100vh-140px)]">
           <SpringTabs value={side} onChange={setSide} size="sm" className="self-start" tabs={[
             { id: "board", label: "Board", count: findings.filter((f) => !f.duplicateOf).length },
             { id: "activity", label: "Activity" },
@@ -242,7 +251,7 @@ export function LiveRunScreen({ id }: { id: string }) {
             <div className="mt-2 flex gap-1">
               {(["all", "findings", "shots", "lead"] as FeedFilter[]).map((f) => (
                 <button key={f} type="button" onClick={() => setFeedFilter(f)}
-                  className={cn("rounded-full px-2.5 py-0.5 text-[12px] transition-colors", feedFilter === f ? "bg-primary/15 text-accent-text" : "text-muted-foreground hover:text-foreground")}>
+                  className={cn("rounded-full px-2.5 py-0.5 text-[12px] transition-colors", feedFilter === f ? "bg-pill text-pill-foreground" : "text-muted-foreground hover:text-foreground")}>
                   {{ all: "All", findings: "Findings", shots: "Screens", lead: "Lead" }[f]}
                 </button>
               ))}

@@ -59,14 +59,14 @@ export function VerdictReveal({ verdict, detail, className, replayKey }: { verdi
   const reduce = useReducedMotion();
   const color = verdictColor(verdict);
   return (
-    <div key={replayKey} className={cn("relative overflow-hidden rounded-[18px] border border-border bg-card px-7 py-6", className)}>
+    <div key={replayKey} className={cn("relative overflow-hidden rounded-[22px] border border-border bg-card px-7 py-6", className)}>
       {!reduce ? (
         <motion.div aria-hidden className="pointer-events-none absolute -inset-[60%]"
           style={{ background: `repeating-conic-gradient(from 0deg, color-mix(in oklab, ${color} 16%, transparent) 0deg 5deg, transparent 5deg 15deg)`, maskImage: "radial-gradient(circle at 30% 50%, black 0%, transparent 46%)", WebkitMaskImage: "radial-gradient(circle at 30% 50%, black 0%, transparent 46%)" }}
           initial={{ opacity: 0, rotate: -20 }} animate={{ opacity: 1, rotate: 340 }} transition={{ opacity: { duration: 0.6 }, rotate: { duration: 90, ease: "linear", repeat: Infinity } }} />
       ) : null}
       <div className="relative">
-        <div className="text-[12px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Verdict</div>
+        <div className="text-[12.5px] font-semibold text-muted-foreground">Verdict</div>
         <motion.div className="mt-1 inline-block font-display text-[40px] font-bold leading-none" style={{ color }}
           initial={reduce ? { opacity: 0 } : { clipPath: "inset(0 100% 0 0)", scale: 1.18, x: -6 }}
           animate={reduce ? { opacity: 1 } : { clipPath: "inset(0 0% 0 0)", scale: 1, x: 0 }}

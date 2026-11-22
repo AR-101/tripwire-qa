@@ -50,7 +50,7 @@ export function FindingsList({ findings, runId, notABug, className, empty }: { f
     <div className={cn("space-y-4", className)}>
       {groups.map((g) => g.items.length ? (
         <section key={g.key}>
-          <h4 className="mb-1.5 flex items-center justify-between px-0.5 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+          <h4 className="mb-1.5 flex items-center justify-between px-0.5 text-[12.5px] font-semibold text-muted-foreground">
             {g.title}<span className="tabular">{g.items.length}</span>
           </h4>
           <ul className="space-y-1.5">
@@ -184,7 +184,7 @@ export function TeamTree({ team, selected, onSelect }: { team: AgentView[]; sele
             if (!items.length) return null;
             return (
               <div key={room}>
-                <div className="relative mb-0.5 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground before:absolute before:-left-4 before:top-1/2 before:h-px before:w-3 before:bg-border">{title}</div>
+                <div className="relative mb-0.5 text-[12.5px] font-semibold text-muted-foreground before:absolute before:-left-4 before:top-1/2 before:h-px before:w-3 before:bg-border">{title}</div>
                 {items.map((a) => <TeamRow key={a.id} a={a} selected={selected === a.id} onSelect={onSelect} />)}
               </div>
             );

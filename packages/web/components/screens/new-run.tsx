@@ -167,7 +167,7 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
     }
   };
 
-  if (loadingProjects && !projects) return <Page wide><Skeleton className="mb-6 h-16 w-1/2" /><Skeleton className="h-[520px] rounded-[16px]" /></Page>;
+  if (loadingProjects && !projects) return <Page wide><Skeleton className="mb-6 h-16 w-1/2" /><Skeleton className="h-[520px] rounded-[22px]" /></Page>;
   if (projects && !projects.length) {
     return (
       <Page>
