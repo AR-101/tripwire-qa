@@ -540,7 +540,7 @@ async function main() {
           return out({
             run: runPath, goal: goal.name, start: plan.start, seed,
             users: cards.map((c, i) => ({ id: `user-${i + 1}`, persona: c.persona.name, patience: c.persona.patience ?? 25, viewport: c.persona.profile.viewport ?? "1440x900", keyboardOnly: !!c.persona.profile.keyboardOnly, who: c.persona.how })),
-            next: "Spawn one tripwire-crowd-user sub-agent per user (several at once). Give each its id, persona text, patience, viewport, the goal and the start URL. Each ends by running `tripwire crowd record`. Then run `tripwire crowd finish`.",
+            next: "Spawn one tripwire-crowd-user sub-agent per user, ONE AT A TIME (they share one browser in this mode, so never two at once). Give each its id, persona text, patience, viewport, the goal and the start URL. Each ends by running `tripwire crowd record`. Then run `tripwire crowd finish`.",
           });
         }
         const dir = currentRun(root);

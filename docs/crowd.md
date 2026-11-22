@@ -161,6 +161,7 @@ Each `tripwire-crowd-user` sub-agent follows [`playbooks/crowd-user.md`](../play
 
 ## Limits
 
+- **Claude Code mode runs users one at a time.** Every sub-agent there drives the same browser, so two users at once would click over each other and share a login. The skill runs them in turn, each starting from a closed browser. It takes a few minutes per user and never shows what happens when two people act at the same moment. App mode gives every user its own browser and runs them side by side.
 - **Claude Code mode checks address milestones only**, against the pages each user reported. Text milestones are not checked there. If your goal's last milestone is a text one, this mode falls back to each user's own claim for "reached" and the report marks it unverified. For a checked result, make the last milestone an address, or use App mode.
 - **Claude Code mode applies the screen size only.** Touch, locale and network speed are App mode features. A user whose sub-agent never records a result counts as `error`.
 - Network throttling works in Chromium only.
