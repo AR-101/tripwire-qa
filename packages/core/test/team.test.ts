@@ -13,7 +13,7 @@ const ROOT = join(import.meta.dirname, "..", "..", "..");
 const PORT = 4197;
 const DEMO = `http://127.0.0.1:${PORT}`;
 let demo: ChildProcess;
-const cfg: TripwireConfig = { name: "team-test", targets: [{ url: DEMO, env: "staging" }], rateLimitPerSecond: 50, budgetUsd: 5,
+const cfg: TripwireConfig = { name: "team-test", targets: [{ url: DEMO, env: "staging" }], rateLimitPerSecond: 50, budgetUsd: 5, challenge: "off",
   testAccounts: [{ role: "userA", email: "usera@courtside.test", password: "Courtside#A1" }] };
 
 before(async () => {

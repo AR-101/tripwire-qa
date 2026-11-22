@@ -39,6 +39,7 @@ const AGENTS = {
   forms: { tier: "cheap" },
   "security-hygiene": { tier: "cheap" },
   reviewer: { tier: "strong" },
+  skeptic: { tier: "cheap" },
   report: { tier: "cheap", tools: ["Bash", "Read", "Write", "Glob"] },
 };
 

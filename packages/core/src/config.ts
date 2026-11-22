@@ -44,6 +44,12 @@ export interface TripwireConfig {
   mcp?: { servers?: Record<string, import("./mcp/client.ts").McpServerConfig> };
   /** REA for App mode Recon. Default on; false turns it off. */
   rea?: boolean;
+  /**
+   * The bug challenge round: which bugs must survive a Skeptic's attack and a fresh reproduction
+   * before they count as confirmed. "serious" (the default) is Critical and High; "all" is every
+   * bug; "off" keeps the single review. Pull request runs use their base-branch check instead.
+   */
+  challenge?: "serious" | "all" | "off";
 }
 
 /** Walks up from cwd until it finds tripwire.config.ts (the project root). */

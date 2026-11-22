@@ -3,6 +3,8 @@
 import { z } from "zod";
 import { boardState, Finding, isAuthority, postFinding } from "../board.ts";
 import { listCases, saveCase } from "../cases.ts";
+import { AnswerInput, AttackInput, RulingInput, attackFinding, challengeBrief, defendFinding, judgeFinding, MAX_ATTACKS } from "../challenge.ts";
+import { CHALLENGE_RUBRIC } from "../arena/rubric.ts";
 import { defineTool } from "./registry.ts";
 
 const FindingInput = Finding.omit({ agent: true, id: true, reviewedBy: true }).partial({ title: true, type: true }).describe("A finding. type=bug needs evidence, severity, priority, stepsToReproduce, expected and actual.");
@@ -47,6 +49,49 @@ export const boardTools = [
       const state = boardState(ctx.runDir).find((e) => e.id === i.findingId)!;
       return { id: r.entry.id, type: state.type, severity: state.severity, duplicateOf: state.duplicateOf, reviewedBy: state.reviewedBy, onBase: state.onBase };
     },
+  }),
+  defineTool({
+    name: "findings.attack",
+    description: `Skeptic only: attack a finding before it can be confirmed. Up to ${MAX_ATTACKS} attacks, strongest first, each one specific and checkable. If you checked and found nothing wrong, pass no attacks and say why in \`none\`.`,
+    schema: z.object({ findingId: z.string(), attacks: z.array(AttackInput).max(MAX_ATTACKS).default([]), none: z.string().min(15).optional().describe("only when there are no attacks: what you checked") }),
+    run: async (i, ctx) => {
+      if (!/^skeptic(-\d+)?$/.test(ctx.agentId)) throw new Error("only a Skeptic attacks findings. Post what you saw as an observation instead.");
+      const s = attackFinding(ctx.runDir, ctx.agentId, i.findingId, i.attacks, i.none);
+      return { findingId: i.findingId, attacks: s.attacks.map((a) => `${a.n}. [${a.level}] ${a.title}`) };
+    },
+  }),
+  defineTool({
+    name: "findings.defend",
+    description: "Answer the attacks on a finding, one entry per attack: concede if the attack is right, or rebut with fresh evidence you just produced (re-run the step, take a screenshot or save the response). A rebuttal with no evidence is refused.",
+    schema: z.object({ findingId: z.string(), answers: z.array(AnswerInput).min(1) }),
+    run: async (i, ctx) => {
+      if (/^(skeptic|reviewer)(-\d+)?$/.test(ctx.agentId)) throw new Error("the Skeptic attacks and the Reviewer judges. Neither defends.");
+      const s = defendFinding(ctx.runDir, ctx.agentId, i.findingId, i.answers);
+      return { findingId: i.findingId, attacks: s.attacks.map((a) => `${a.n}. [${a.level}] ${a.state}`) };
+    },
+  }),
+  defineTool({
+    name: "findings.judge",
+    description: "Reviewer only: rule on a challenged finding. Re-run it yourself first and attach the fresh evidence. Score each rubric criterion 0 to 10, and rule on every rebuttal (rebutted only if it is right). Tripwire's rules decide the outcome from your scores: not reproduced with fresh evidence, or a FATAL attack not beaten, means it is not confirmed.",
+    schema: z.object({
+      findingId: z.string(),
+      reproduced: z.boolean().describe("did it happen again when you re-ran it from a clean start?"),
+      freshEvidence: z.array(z.string()).default([]).describe("run-relative paths of the evidence you just produced"),
+      scores: z.object(Object.fromEntries(CHALLENGE_RUBRIC.criteria.map((c) => [c.id, z.number().min(0).max(10).describe(c.question)])) as Record<string, z.ZodNumber>),
+      rulings: z.array(RulingInput).default([]),
+      severity: z.enum(["Critical", "High", "Medium", "Low"]).optional().describe("set it if the attacks showed the severity was wrong"),
+      reason: z.string().min(15).describe("one to three sentences naming the evidence"),
+    }),
+    run: async (i, ctx) => {
+      if (!/^reviewer(-\d+)?$/.test(ctx.agentId)) throw new Error("only a Reviewer judges a challenge.");
+      return judgeFinding(ctx.runDir, ctx.agentId, i.findingId, i);
+    },
+  }),
+  defineTool({
+    name: "findings.challenge",
+    description: "Read the challenge on one or more findings: the claim, its evidence, every attack and every answer so far.",
+    schema: z.object({ findingIds: z.array(z.string()).min(1).max(8) }),
+    run: async (i, ctx) => challengeBrief(ctx.runDir, i.findingIds),
   }),
   defineTool({
     name: "findings.list",

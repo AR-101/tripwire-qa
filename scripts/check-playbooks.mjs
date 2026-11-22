@@ -10,7 +10,7 @@ const AGENT_PLAYBOOKS = [
   "lead", "recon", "change-impact", "smoke", "functional", "regression",
   "end-to-end", "exploratory", "usability-accessibility", "cross-browser",
   "api", "performance", "payments", "forms", "security-hygiene", "report",
-  "reviewer",
+  "reviewer", "skeptic",
 ];
 const OTHER = ["_shared-rules", "_tools", "bug-report-format"];
 

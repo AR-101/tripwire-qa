@@ -21,6 +21,7 @@ import { netTools } from "./tools/net.ts";
 import { boardTools } from "./tools/board.ts";
 import { reaTools, reaEnabled, closeRea } from "./tools/rea.ts";
 import { gitTools } from "./pr/git.ts";
+import { challengeBrief, challengeState, challengeSummary, needsChallenge, RUBRIC_TEXT, type ChallengePolicy } from "./challenge.ts";
 import { ChangeImpactOutput, fallbackPlan, planFromImpact, prVerdict, saveChange, type ChangePlan, type ChangeSummary, type PrInfo } from "./pr/change.ts";
 
 // ---------- agent catalogue ----------
@@ -49,8 +50,14 @@ export const AGENT_TYPES: Record<string, AgentType> = {
   payments: { tier: "cheap", tools: [...BROWSER, "api.request", ...TESTER_BOARD], stepBudget: 50 },
   forms: { tier: "cheap", tools: [...BROWSER, ...TESTER_BOARD], stepBudget: 50 },
   "security-hygiene": { tier: "cheap", tools: [...BROWSER, "api.request", "crawl.sitemap", ...TESTER_BOARD], stepBudget: 25 },
-  reviewer: { tier: "strong", tools: [...BROWSER, "api.request", "findings.review", ...TESTER_BOARD], stepBudget: 20 },
+  reviewer: { tier: "strong", tools: [...BROWSER, "api.request", "findings.review", "findings.judge", "findings.challenge", ...TESTER_BOARD], stepBudget: 20 },
+  // The Skeptic attacks findings in the challenge round. It can look at the product but cannot post, defend or judge.
+  skeptic: { tier: "cheap", tools: [...BROWSER, "api.request", "findings.attack", "findings.challenge", "findings.list"], stepBudget: 25 },
 };
+
+/** Agent types Tripwire starts itself. The Lead cannot spawn them. */
+const INTERNAL_TYPES = new Set(["skeptic"]);
+const CHALLENGE_BATCH = 4;
 
 // ---------- models ----------
 
@@ -155,6 +162,8 @@ export interface TeamOptions {
   reportPdf?: boolean;
   /** Use this run folder (the PR flow makes it first, because the builds log into it). */
   runDir?: string;
+  /** The bug challenge round (default: the config's, else "serious"). Pull request runs keep their base-branch check instead. */
+  challenge?: ChallengePolicy;
   /** PR runs: the change, the repo it lives in and the plan (null until Change Impact has mapped it). */
   pr?: { info: PrInfo; repo: string; summary: ChangeSummary; plan: ChangePlan | null };
 }
@@ -182,9 +191,12 @@ export class Team {
     this.models = opts.models ?? resolveModels(opts.cfg);
     const target = opts.pr?.info.headUrl ?? opts.target ?? opts.cfg.targets[0].url;
     const kind = opts.pr ? "pr" : opts.kind ?? "full";
-    this.run = startRun(opts.root, opts.cfg, { ...opts.meta, kind, target, models: this.models, ...(opts.pr ? { pr: opts.pr.info } : {}) }, { usd: opts.budgetUsd ?? opts.cfg.budgetUsd ?? 5 }, opts.runDir);
+    this.run = startRun(opts.root, opts.cfg, { ...opts.meta, kind, target, challenge: opts.pr ? "off" : opts.challenge ?? opts.cfg.challenge ?? "serious", models: this.models, ...(opts.pr ? { pr: opts.pr.info } : {}) }, { usd: opts.budgetUsd ?? opts.cfg.budgetUsd ?? 5 }, opts.runDir);
     this.prPlan = opts.pr?.plan ?? undefined;
   }
+
+  /** Which bugs must survive a challenge before they count. */
+  get challenge(): ChallengePolicy { return this.isPr ? "off" : this.opts.challenge ?? this.opts.cfg.challenge ?? "serious"; }
 
   /** The change plan of a PR run; only its agent types (plus Reviewer and Recon) can be spawned. */
   prPlan?: ChangePlan;
@@ -281,15 +293,18 @@ export class Team {
   }
 
   // ----- spawn -----
-  spawn(req: { type: string; scope: string[]; successCriteria: string[]; tier?: Tier; stepBudget?: number; brief?: string }) {
+  spawn(req: { type: string; scope: string[]; successCriteria: string[]; tier?: Tier; stepBudget?: number; brief?: string }, internal?: { extraTools?: string[]; notes?: string }) {
     const def = AGENT_TYPES[req.type] ?? this.custom.get(req.type);
+    if (INTERNAL_TYPES.has(req.type) && !internal) throw new Error(`Tripwire starts "${req.type}" agents itself, in the challenge round. Spawn testers and reviewers instead.`);
     if (!def) throw new Error(`Unknown agent type "${req.type}". Built-in: ${Object.keys(AGENT_TYPES).join(", ")}. Custom: ${[...this.custom.keys()].join(", ") || "none"} (create one with agent.define).`);
-    if (this.isPr && this.prPlan && !this.prPlan.allowedTypes.includes(req.type)) {
+    if (!internal && this.isPr && this.prPlan && !this.prPlan.allowedTypes.includes(req.type)) {
       throw new Error(`"${req.type}" is not in this PR's change plan (${this.prPlan.allowedTypes.join(", ")}), so it cannot run here. List what it would have covered as uncovered in run.compile.`);
     }
-    if (this.run.cost.stopSpawning) throw new Error(`Budget at ${Math.round(this.run.cost.used * 100)}%: no new agents. Compile now and list what is uncovered.`);
+    // The Lead stops spawning at 85% so the challenge round and the report still have room. Tripwire's own agents run until the budget is spent.
+    if (!internal && this.run.cost.stopSpawning) throw new Error(`Budget at ${Math.round(this.run.cost.used * 100)}%: no new agents. Compile now and list what is uncovered.`);
+    if (internal && this.run.cost.used >= 1) throw new Error("the budget is spent");
     const max = this.opts.maxAgents ?? 25;
-    if (this.agents.size >= max) throw new Error(`Agent limit (${max}) reached for this run. Compile with what you have.`);
+    if (!internal && this.agents.size >= max) throw new Error(`Agent limit (${max}) reached for this run. Compile with what you have.`);
     const n = (this.counters.get(req.type) ?? 0) + 1;
     this.counters.set(req.type, n);
     const id = `${req.type}-${n}`;
@@ -300,7 +315,7 @@ export class Team {
     this.agents.set(id, rec);
     this.emit({ type: "agent.spawn", agentId: id, agentType: req.type, tier, model: rec.model, scope: req.scope, successCriteria: req.successCriteria, stepBudget: rec.stepBudget });
 
-    const system = buildSystem(this.opts.root, def.playbook ?? req.type, this.runtimeNotes(id, req.type));
+    const system = buildSystem(this.opts.root, def.playbook ?? req.type, [this.runtimeNotes(id, req.type), internal?.notes].filter(Boolean).join("\n\n"));
     const task = [
       `Assignment from the Lead for ${id}:`,
       `Scope: ${req.scope.join(", ")}`,
@@ -309,7 +324,7 @@ export class Team {
       `Board so far: ${this.boardSummary(12)}`,
     ].filter(Boolean).join("\n\n");
     const rea = req.type === "recon" && reaEnabled(this.opts.cfg);
-    const tools = [...pick(ALL, def.tools).filter((t) => rea || !t.name.startsWith("rea.")), this.requestTool(id)];
+    const tools = [...pick(ALL, [...def.tools, ...(internal?.extraTools ?? [])]).filter((t) => rea || !t.name.startsWith("rea.")), ...(internal ? [] : [this.requestTool(id)])];
     const context: ToolContext = agentContext(this.run, id);
     // REA reads Recon's own page over a DevTools port that only this session's Chromium opens.
     if (tools.some((t) => t.name.startsWith("rea."))) context.browser.devtools = true;
@@ -543,7 +558,8 @@ export class Team {
       `Agent types: ${Object.entries(AGENT_TYPES).map(([k, v]) => `${k} (${v.tier}, ${v.stepBudget} steps)`).join(", ")}.`,
       this.enginesNote(),
       kind === "pr" ? "PR run: write the plan from the change plan above, spawn its agents with the scopes and success criteria given (Smoke first when it is in the plan, as the gate), send every bug (any severity) to a reviewer so it is checked on the base build, then compile with PASS, WARN or FAIL."
-        : kind === "smoke" ? "Smoke run: recon (small), smoke on the main journey, review anything High or Critical, compile." : "Follow your procedure: recon, plan, smoke gate, wave 1 in parallel, monitor, fill gaps (check each agent's required output fields), review every High/Critical with a reviewer, then compile.",
+        : kind === "smoke" ? `Smoke run: recon (small), smoke on the main journey, ${this.challenge === "off" ? "review anything High or Critical, " : ""}compile.` : `Follow your procedure: recon, plan, smoke gate, wave 1 in parallel, monitor, fill gaps (check each agent's required output fields), ${this.challenge === "off" ? "review every High/Critical with a reviewer, " : ""}then compile.`,
+      this.challenge === "off" ? "" : `Challenge round: after you compile, Tripwire itself puts ${this.challenge === "all" ? "every bug" : "every Critical and High bug"} through a Skeptic, a Defender and a Reviewer, and only the ones that survive count as confirmed. So do not spawn reviewers for those bugs; spend the budget on testing.${this.challenge === "all" ? "" : " Use a reviewer only for a Medium or Low bug you doubt."}`,
       "You never test yourself: you have no browser. Finish by calling run.compile with the verdict.",
       this.opts.brief ? `## Brief from whoever started this run\n${this.opts.brief}` : "",
     ].filter(Boolean).join("\n\n");
@@ -618,6 +634,90 @@ export class Team {
     return plan;
   }
 
+  // ----- challenge round -----
+
+  /** For the report: what each challenged bug went through. */
+  challengeReport() {
+    const state = challengeState(this.run.dir);
+    return [...state.values()].map((s) => ({
+      findingId: s.findingId, survived: s.outcome?.survived ?? null, score: s.outcome?.total, reason: s.outcome?.reason,
+      attacksBeaten: s.attacks.filter((a) => a.state === "rebutted").map((a) => `${a.level}: ${a.title}`),
+      attacksNotBeaten: s.attacks.filter((a) => a.state !== "rebutted").map((a) => `${a.level}: ${a.title} (${a.state})`),
+    }));
+  }
+
+  private async runInternal(req: Parameters<Team["spawn"]>[0], internal: NonNullable<Parameters<Team["spawn"]>[1]>) {
+    const a = this.spawn(req, internal);
+    const rec = this.agents.get(a.id)!;
+    rec.reported = true; // the Lead has finished; nobody waits on these
+    await rec.promise;
+    return rec;
+  }
+
+  /**
+   * Every bug that owes a challenge gets one, in code, after the Lead has finished: a Skeptic
+   * attacks, a Defender with the finder's playbook answers, a Reviewer re-runs and judges.
+   * If the budget or the kill switch stops it, the bugs left over stay "not challenged".
+   */
+  async challengeAll() {
+    const policy = this.challenge;
+    if (policy === "off" || this.run.kill.killed) return;
+    const st = challengeState(this.run.dir);
+    const all = boardState(this.run.dir).filter((f) => needsChallenge(f, policy) && !st.get(f.id)?.outcome);
+    if (!all.length) return;
+    this.emit({ type: "challenge.started", findings: all.map((f) => f.id) });
+    const rules = [
+      "## The challenge round",
+      "A serious bug only counts as confirmed if it survives this: a Skeptic attacks it, a Defender answers with fresh evidence, a Reviewer re-runs it and judges. Tripwire's rules, not anyone's opinion, decide the outcome.",
+      "Use findings.challenge to read the claim, the attacks and the answers at any time.",
+    ].join("\n");
+    try {
+      for (let i = 0; i < all.length; i += CHALLENGE_BATCH) {
+        if (this.run.kill.killed) break;
+        const batch = all.slice(i, i + CHALLENGE_BATCH);
+        const ids = batch.map((f) => f.id);
+        // 1. Attack
+        await this.runInternal({
+          type: "skeptic", scope: ids, stepBudget: 8 + 6 * ids.length,
+          successCriteria: ["every finding in scope has findings.attack called once: real attacks, or `none` with what you checked"],
+          brief: `Attack these findings. Check the product yourself where it helps; do not take the write-up on trust, and do not attack what is fine.\n\n${challengeBrief(this.run.dir, ids)}`,
+        }, { notes: rules });
+        // 2. Defend: a fresh agent with the finder's playbook, one per kind of finder.
+        const attacked = batch.filter((f) => challengeState(this.run.dir).get(f.id)?.attacks.length);
+        const byType = new Map<string, string[]>();
+        for (const f of attacked) { const t = this.defenderType(f.agent); byType.set(t, [...(byType.get(t) ?? []), f.id]); }
+        await Promise.all([...byType].map(([type, fids]) => this.runInternal({
+          type, scope: fids, stepBudget: 10 + 8 * fids.length,
+          successCriteria: ["every attack on every finding in scope is answered with findings.defend: conceded, or rebutted with fresh evidence"],
+          brief: `You are the Defender for these findings in the challenge round. Another agent filed them; a Skeptic attacked them. For each attack, re-run what it questions. Concede if the Skeptic is right. Rebut only with evidence you just produced. Conceding a real flaw is better than defending it. Do not file new findings.\n\n${challengeBrief(this.run.dir, fids)}`,
+        }, { extraTools: ["findings.defend", "findings.challenge"], notes: rules }).catch((e) => { this.emit({ type: "challenge.warning", message: `Defender for ${fids.join(", ")} did not run: ${(e as Error).message}` }); })));
+        // 3. Judge
+        await this.runInternal({
+          type: "reviewer", scope: ids, stepBudget: 8 + 8 * ids.length,
+          successCriteria: ["every finding in scope has findings.judge called once, after you re-ran it yourself"],
+          brief: [
+            "You are the judge of the challenge round for these findings. For each one: re-run it from a clean start and save fresh evidence, check every rebuttal against its evidence, then call findings.judge with your scores, your ruling on each rebuttal and the fresh evidence paths.",
+            "Do not use findings.review for these: findings.judge records the outcome. Score honestly, a 7 is not a polite default. You are not told who filed these, and it does not matter.",
+            `The rubric (0 to 10 each):\n${RUBRIC_TEXT}`,
+            challengeBrief(this.run.dir, ids),
+          ].join("\n\n"),
+        }, { notes: rules });
+      }
+    } catch (e) {
+      this.emit({ type: "challenge.warning", message: `The challenge round stopped early: ${(e as Error).message}` });
+    }
+    const sum = challengeSummary(this.run.dir, policy);
+    this.emit({ type: "challenge.finished", survived: sum.survived, failed: sum.failed, notChallenged: sum.notChallenged });
+  }
+
+  /** The Defender uses the finder's playbook when the finder was a tester; otherwise a functional tester's. */
+  private defenderType(agentId: string) {
+    const type = this.agents.get(agentId)?.type ?? agentId.replace(/-\d+$/, "");
+    const def = AGENT_TYPES[type] ?? this.custom.get(type);
+    const ok = def && !INTERNAL_TYPES.has(type) && !["reviewer", "recon", "api", "change-impact"].includes(type) && def.tools.some((t) => t.startsWith("browser"));
+    return ok ? type : "functional";
+  }
+
   /** Verdict rules are checked in code so a model cannot call a release ready with a confirmed Critical. */
   checkVerdict(lead: LeadOutputT | undefined, leadError?: string) {
     if (this.isPr) {
@@ -629,10 +729,15 @@ export class Team {
       return { verdict: v.verdict as string, confirmed: [...v.fresh, ...v.onBase], notes };
     }
     const board = boardState(this.run.dir).filter((e) => !e.duplicateOf);
-    const confirmed = board.filter((e) => e.type === "bug");
+    // A bug that still owes a challenge is not confirmed: it is listed, and it keeps the run from coming out Ready.
+    const ch = challengeSummary(this.run.dir, this.challenge);
+    const owed = board.filter((e) => ch.notChallenged.includes(e.id));
+    const confirmed = board.filter((e) => e.type === "bug" && !ch.notChallenged.includes(e.id));
     const critical = confirmed.filter((e) => e.severity === "Critical");
     const high = confirmed.filter((e) => e.severity === "High");
     const notes: string[] = [];
+    if (ch.failed.length) notes.push(`${ch.failed.length} finding${ch.failed.length === 1 ? "" : "s"} did not survive the challenge round and ${ch.failed.length === 1 ? "is" : "are"} listed under Needs review: ${ch.failed.join(", ")}.`);
+    if (owed.length) notes.push(`${owed.length} serious finding${owed.length === 1 ? " was" : "s were"} never challenged (${owed.map((e) => e.id).join(", ")}), so ${owed.length === 1 ? "it is" : "they are"} not confirmed and this verdict is not a release decision.`);
     let verdict: string = lead?.verdict ?? (critical.length ? "Not ready" : high.length ? "Ready with risks" : "Ready");
     // A run the Lead never finished is not evidence the product is fine: it can never come out Ready.
     if (!lead) {
@@ -640,6 +745,7 @@ export class Team {
       notes.push(`Run incomplete: the Lead did not finish${leadError ? ` (${leadError.slice(0, 200)})` : ""}. This verdict is not a release decision.`);
       return { verdict, confirmed, notes };
     }
+    if (owed.length && !critical.length) return { verdict: "Incomplete", confirmed, notes };
     if (critical.length && (verdict === "Ready" || verdict === "Ready with risks")) { notes.push(`Verdict changed from ${verdict} to Not ready: ${critical.length} confirmed Critical bug(s).`); verdict = "Not ready"; }
     if (high.length && verdict === "Ready") { notes.push(`Verdict changed from Ready to Ready with risks: ${high.length} confirmed High bug(s).`); verdict = "Ready with risks"; }
     return { verdict, confirmed, notes };
@@ -647,6 +753,7 @@ export class Team {
 
   async compile(lead?: AgentResult<LeadOutputT>) {
     await this.allSettled();
+    await this.challengeAll();
     const out = lead?.output;
     const { verdict, confirmed, notes } = this.checkVerdict(out, lead ? lead.error ?? (lead.output ? undefined : `Lead status ${lead.status}`) : "the Lead did not start");
     if (!existsSync(join(this.run.dir, "coverage.md"))) writeFileSync(join(this.run.dir, "coverage.md"), coverageMarkdown(this.coverage));
@@ -665,6 +772,7 @@ export class Team {
       plan: this.plan, coverage: this.coverage, cost: this.run.cost.snapshot(),
       agents: [...this.agents.values()].map((a) => ({ id: a.id, type: a.type, model: a.model, status: a.status, steps: a.result?.stepsUsed, summary: a.result?.output?.summary })),
       confirmedBugs: confirmed.filter((e) => !e.duplicateOf),
+      challenge: this.challenge === "off" ? undefined : this.challengeReport(),
       needsReview: board.filter((e) => e.type === "needs_review" && !e.duplicateOf),
       observations: board.filter((e) => e.type === "observation" && !e.duplicateOf).map((e) => ({ id: e.id, title: e.title, page: e.page })),
     };
@@ -692,7 +800,7 @@ export class Team {
     // The report reads the verdict, cost and end time from run.json, so they go in first. The status
     // flips once the report is built, so the dashboard never offers a half-built report.
     const meta = JSON.parse(readFileSync(join(this.run.dir, "run.json"), "utf8"));
-    const final = { ...meta, endedAt: new Date().toISOString(), verdict, cost: this.run.cost.snapshot(), ...(this.isPr ? { verdictNotes: notes } : {}) };
+    const final = { ...meta, endedAt: new Date().toISOString(), verdict, cost: this.run.cost.snapshot(), ...(this.isPr || notes.length ? { verdictNotes: notes } : {}) };
     writeFileSync(join(this.run.dir, "run.json"), JSON.stringify(final, null, 2));
     // A stopped run gets its bug files and HTML report straight away; clips and the PDF can be built
     // later from the dashboard or with `tripwire report`, so Stop stays quick.

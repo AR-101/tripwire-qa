@@ -7,6 +7,7 @@
 // (harvested before the file is re-rendered; the original is kept in bugs/originals/), the
 // Reporter's structured guides (fix-guides.json), then the finder's own hint on the board.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { challengeState, challengeSummary, type ChallengePolicy } from "./challenge.ts";
 import { join } from "node:path";
 import { boardState } from "./board.ts";
 import { evidenceMoments, readClips, type Clip } from "./clips.ts";
@@ -244,6 +245,13 @@ export interface BugContext {
   likelyCause?: string;
   /** Tickets filed for this bug (tripwire-runs/tickets.json), from any run of the project. */
   tickets: { system: string; key: string; url?: string }[];
+  /** The challenge round this bug survived, when the run had one. */
+  challenge?: { score: number; reason: string; judgedBy?: string; beaten: { level: string; title: string; answer?: string }[]; conceded: { level: string; title: string }[]; noAttacks?: string };
+}
+
+/** The run's challenge policy (run.json). Runs from before the challenge round have none, so it is off for them. */
+export function challengePolicy(dir: string): ChallengePolicy {
+  try { const p = JSON.parse(readFileSync(join(dir, "run.json"), "utf8")).challenge; return p === "serious" || p === "all" ? p : "off"; } catch { return "off"; }
 }
 
 const SEVERITY = ["Critical", "High", "Medium", "Low"];
@@ -264,7 +272,12 @@ export function collectBugs(dir: string, opts: { feedback?: Feedback; clips?: Cl
   const momentAt = (path: string) => steps.get(path)?.at ?? (existsSync(join(dir, path)) ? statSync(join(dir, path)).mtimeMs : undefined);
   const feedback = opts.feedback ?? readFeedback(dir);
   const links = linksFor(dir, board.map((f) => f.hash));
-  return board.filter((f) => f.type === "bug" && !f.duplicateOf).sort(bugOrder).map((f) => {
+  // A bug that still owes its challenge is not confirmed, so it gets no bug file and no report card.
+  const policy = challengePolicy(dir);
+  const owed = new Set(challengeSummary(dir, policy).notChallenged);
+  const rounds = challengeState(dir);
+  return board.filter((f) => f.type === "bug" && !f.duplicateOf && !owed.has(f.id)).sort(bugOrder).map((f) => {
+    const round = rounds.get(f.id);
     const duplicates = board.filter((d) => d.duplicateOf === f.id);
     const fb = feedback?.[f.id];
     // The trace of each tester's session that holds this bug: the first one that closed after its evidence was saved.
@@ -291,6 +304,11 @@ export function collectBugs(dir: string, opts: { feedback?: Feedback; clips?: Cl
       traces: mine,
       guide, guideSource: source, likelyCause,
       tickets: (links[f.hash] ?? []).map((l) => ({ system: l.system, key: l.key, url: l.url && /^https?:\/\//.test(l.url) ? l.url : undefined })),
+      ...(round?.outcome?.survived ? { challenge: {
+        score: round.outcome.total, reason: round.outcome.reason, judgedBy: round.judgedBy ? agentName(round.judgedBy) : undefined, noAttacks: round.noAttacks,
+        beaten: round.attacks.filter((a) => a.state === "rebutted").map((a) => ({ level: a.level, title: a.title, answer: a.answer })),
+        conceded: round.attacks.filter((a) => a.state !== "rebutted").map((a) => ({ level: a.level, title: a.title })),
+      } } : {}),
     } satisfies BugContext;
   });
 }
@@ -335,6 +353,13 @@ export function renderBugFile(b: BugContext): string {
   }
   for (const t of b.traces) out.push(`- trace: ${t.path} (${t.agent}'s browser session; open it with \`npx playwright show-trace ${t.path}\`)`);
   if (f.reviewNote?.trim()) out.push("", "### Review note", ...f.reviewNote.replace(/\r/g, "").split("\n").map((l) => `> ${l}`.trimEnd()));
+  if (b.challenge) {
+    const c = b.challenge;
+    out.push("", "### Challenge round", `Survived, with ${c.score} of 100${c.judgedBy ? ` from ${c.judgedBy}` : ""}. A Skeptic attacked this bug before it was confirmed.`);
+    if (c.beaten.length) out.push("", "Attacks it beat:", ...c.beaten.map((a) => `- ${a.level}: ${line(a.title)}${a.answer ? `. Answer: ${line(a.answer)}` : ""}`));
+    if (c.conceded.length) out.push("", "Points it conceded (none of them fatal):", ...c.conceded.map((a) => `- ${a.level}: ${line(a.title)}`));
+    if (!c.beaten.length && !c.conceded.length) out.push("", `The Skeptic found nothing to attack${c.noAttacks ? `: ${line(c.noAttacks)}` : "."}`);
+  }
   if (b.likelyCause) out.push("", "### Likely cause", b.likelyCause);
   const g = b.guide;
   out.push("", "### Fix guide", `**Where to look:** ${g.whereToLook} (confidence: ${g.confidence})`);
