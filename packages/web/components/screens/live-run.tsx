@@ -26,6 +26,7 @@ import { ACTIVITY, deskName, roleOf } from "@/components/floor/roles";
 import { BudgetMeter, MeterList, SeverityBars, StatTile } from "@/components/charts/meter-list";
 import { ActivityFeed, AgentDialog, FindingsList, ImageLightbox, ReporterChat, TeamTree, type FeedFilter } from "@/components/run/panels";
 import { CoverageMatrix } from "@/components/run/coverage";
+import { CrowdPanel } from "@/components/run/challenge";
 
 function useTicker(on: boolean, ms = 1000) {
   const [, set] = React.useState(0);
@@ -214,6 +215,7 @@ export function LiveRunScreen({ id }: { id: string }) {
               { id: "team", label: "Team", count: Math.max(0, team.length - 1) },
               { id: "coverage", label: "Coverage" },
               { id: "cost", label: "Cost" },
+              ...(detail?.crowd ? [{ id: "crowd", label: "Crowd", count: detail.crowd.users.length }] : []),
             ]} />
             <div className="mt-4">
               <TabPanel id="overview" value={tab}><Overview model={model} sevCounts={sevCounts} cost={cost} budget={budget} /></TabPanel>
@@ -224,6 +226,7 @@ export function LiveRunScreen({ id }: { id: string }) {
                 )}
               </TabPanel>
               <TabPanel id="cost" value={tab}><CostPanel model={model} detail={detail} cost={cost} budget={budget} tokens={tokens} onSelect={setSelected} /></TabPanel>
+              {detail?.crowd ? <TabPanel id="crowd" value={tab}><CrowdPanel crowd={detail.crowd} runId={id} /></TabPanel> : null}
             </div>
           </Card>
         </div>

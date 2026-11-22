@@ -279,6 +279,34 @@ export class RunModel {
         this.push({ at: e.at, agentId: "lead", kind: "plan", text: `Change plan ${by}: ${list.join(", ") || "nothing"}${e.risk ? ` (risk ${e.risk})` : ""}.` });
         break;
       }
+      case "challenge.started": {
+        const ids = (e.findings as string[] | undefined) ?? [];
+        this.push({ at: e.at, agentId: "run", kind: "review", text: `Challenge round: ${ids.join(", ")} must survive a Skeptic before ${ids.length === 1 ? "it counts" : "they count"}.` });
+        break;
+      }
+      case "challenge.finished": {
+        const n = (k: string) => ((e[k] as string[] | undefined) ?? []).length;
+        this.push({ at: e.at, agentId: "run", kind: "review", text: `Challenge round done: ${n("survived")} survived, ${n("failed")} thrown out${n("notChallenged") ? `, ${n("notChallenged")} never challenged` : ""}.` });
+        break;
+      }
+      case "challenge.warning":
+        this.push({ at: e.at, agentId: "run", kind: "warn", text: short(e.message, 180) });
+        break;
+      case "crowd.dealt":
+        this.push({ at: e.at, agentId: "lead", kind: "plan", text: `Dealt ${((e.cards as string[] | undefined) ?? []).length} tester cards (seed ${e.seed}). ${short(e.estimate, 120)}` });
+        break;
+      case "crowd.started":
+        this.push({ at: e.at, agentId: "run", kind: "plan", text: `Crowd of ${e.users} users, goal: ${short(e.goal, 80)} (seed ${e.seed}). ${short(e.estimate, 120)}` });
+        break;
+      case "crowd.user":
+        this.push({ at: e.at, agentId: String(e.agentId ?? "run"), kind: e.outcome === "reached" ? "done" : "warn", text: `${e.persona}: ${String(e.outcome).replace(/_/g, " ")} at ${e.where}.` });
+        break;
+      case "fixarena.started":
+        this.push({ at: e.at, agentId: "run", kind: "plan", text: `Fix Guide arena for ${((e.findings as string[] | undefined) ?? []).join(", ")}. ${short(e.estimate, 120)}` });
+        break;
+      case "fixarena.done":
+        this.push({ at: e.at, agentId: "run", kind: "review", text: `Fix Guide arena for ${e.findingId}: ${e.winner ? `won by "${e.winner}"` : "no winner, the ordinary guide stays"}.` });
+        break;
       case "run.error":
         this.push({ at: e.at, agentId: "run", kind: "warn", text: `The run hit an error: ${short(e.error, 160)}` });
         break;

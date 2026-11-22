@@ -119,6 +119,24 @@ export interface RunDetail {
   feedback: { findingId: string; verdict: string; reason: string | null; at: string }[];
   /** Tickets filed for each finding (Jira or an MCP tracker), by finding id. */
   tickets?: Record<string, TicketLinkView[]>;
+  /** The bug challenge round: who survived, who was thrown out, who still owes one, and each exchange. */
+  challenge?: { policy: "serious" | "all" | "off"; survived: string[]; failed: string[]; notChallenged: string[]; rounds: Record<string, ChallengeRound> };
+  crowd?: CrowdView | null;
+  /** Tester cards by agent id. */
+  cards?: Record<string, string>;
+}
+
+export interface ChallengeAttack { n: number; level: "FATAL" | "MAJOR" | "MINOR"; title: string; problem: string; by: string; state: "open" | "conceded" | "rebutted" | "standing"; answer?: string; answeredBy?: string; evidence?: string[] }
+export interface ChallengeRound { phase: "attacked" | "defended" | "judged"; survived: boolean | null; score: number | null; reason: string | null; judgedBy: string | null; noAttacks: string | null; attacks: ChallengeAttack[] }
+export type CrowdOutcome = "reached" | "gave_up" | "stuck" | "out_of_budget" | "stopped" | "error";
+export interface CrowdView {
+  goal: { name: string; milestones: { name: string }[] }; seed: number | string; target: string;
+  users: { id: string; persona: string; device: string; outcome: CrowdOutcome; verified: boolean | null; steps: number; patience: number; where: string; milestones: string[]; said?: string; evidence: string[] }[];
+  counts: Record<CrowdOutcome, number>;
+  funnel: { milestone: string; reached: number }[];
+  byPersona: { persona: string; users: number; reached: number }[];
+  stuckAt: { where: string; users: string[]; evidence: string[] }[];
+  comparison?: { base: { users: number; reached: number }; head: { users: number; reached: number }; delta: number; lost: string[]; gained: string[]; warning?: string };
 }
 
 export interface TicketLinkView { system: string; key: string; url: string | null; pending?: number }

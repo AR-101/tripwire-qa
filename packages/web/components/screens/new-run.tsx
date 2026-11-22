@@ -19,7 +19,7 @@ import { Segmented } from "@/components/motion/segmented";
 import { useToast } from "@/components/motion/toast";
 import { Tip } from "@/components/ui/overlay";
 
-type Kind = "full" | "smoke" | "regression" | "pr";
+type Kind = "full" | "smoke" | "regression" | "pr" | "crowd";
 type Browser = "chromium" | "firefox" | "webkit";
 export type Role = "lead" | "strong" | "cheap" | "reviewer" | "fallback";
 export type Providers = Settings & { ollama?: { reachable: boolean; url: string; models: string[]; error?: string } };
@@ -41,6 +41,7 @@ const KIND_COPY: Record<Kind, string> = {
   full: "The whole team: recon maps the site, the Lead plans, testers spread out, reviewers confirm, the Reporter writes it up.",
   smoke: "A quick lap over the critical flows. Cheap, fast, good before a deploy.",
   regression: "Re-run the journeys saved in your regression library and flag anything that broke again.",
+  crowd: "Not a bug hunt. A crowd of simulated users, each a different persona, tries one goal the way that person would. Tripwire counts who made it, who gave up and where.",
   pr: "Test what a branch changed. Change Impact reads the diff, only the agents that matter go in, and bugs that were already on the base branch get listed without counting against it.",
 };
 
@@ -74,7 +75,11 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
 
   const [pid, setPid] = React.useState(projectId ?? "");
   const [target, setTarget] = React.useState("");
-  const [kind, setKind] = React.useState<Kind>(initialKind === "smoke" || initialKind === "regression" || initialKind === "pr" ? initialKind : "full");
+  const [kind, setKind] = React.useState<Kind>(initialKind === "smoke" || initialKind === "regression" || initialKind === "pr" || initialKind === "crowd" ? initialKind : "full");
+  const [crowdUsers, setCrowdUsers] = React.useState("8");
+  const [crowdGoal, setCrowdGoal] = React.useState("");
+  const [crowdSeed, setCrowdSeed] = React.useState("");
+  const [challenge, setChallenge] = React.useState<"" | "serious" | "all" | "off">("");
   const [repo, setRepo] = React.useState<string | null>(null);
   const [repoQuery, setRepoQuery] = React.useState("");
   const [base, setBase] = React.useState("");
@@ -124,6 +129,7 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
   if (free && prov?.ollama?.reachable && !prov.ollama.models.length) problems.push("Free mode needs at least one Ollama model.");
   if (!free && prov && !anyKey) problems.push("Add an API key in Settings, or turn on Free mode.");
   if (kind === "regression" && cases && !caseIds.length) problems.push("Pick at least one saved case.");
+  if (kind === "crowd" && !(Number(crowdUsers) >= 2 && Number(crowdUsers) <= 50)) problems.push("A crowd is 2 to 50 users.");
   if (kind === "pr") {
     if (brError) problems.push("Point the repository field at a local git folder.");
     else if (branchOk && (!base || !head)) problems.push("Pick the base and head branches.");
@@ -146,6 +152,8 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
           ...(concurrency ? { concurrency: Number(concurrency) } : {}),
           ...(maxAgents ? { maxAgents: Number(maxAgents) } : {}),
           ...(kind === "regression" ? { caseIds } : {}),
+          ...(kind === "crowd" ? { crowd: { users: Number(crowdUsers) || 8, ...(crowdGoal.trim() ? { goal: crowdGoal.trim() } : {}), ...(crowdSeed.trim() ? { seed: /^\d+$/.test(crowdSeed.trim()) ? Number(crowdSeed.trim()) : crowdSeed.trim() } : {}) } } : {}),
+          ...(challenge && kind !== "pr" && kind !== "crowd" ? { challenge } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
         },
       });
@@ -234,8 +242,26 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
               { id: "smoke", label: "Smoke run" },
               { id: "regression", label: "Regression" },
               { id: "pr", label: "Branch or PR" },
+              { id: "crowd", label: "User crowd" },
             ]} />
             <p className="text-[13px] text-muted-foreground">{KIND_COPY[kind]}</p>
+            {kind === "crowd" ? (
+              <div className="grid gap-3 md:grid-cols-[120px_minmax(0,1fr)_140px]">
+                <Field label="Users" hint="2 to 50."><Input type="number" min={2} max={50} value={crowdUsers} onChange={(e) => setCrowdUsers(e.target.value)} aria-label="Crowd users" /></Field>
+                <Field label="Goal" hint="Plain words, or a goal named in crowd.goals. Empty uses the project's first."><Input value={crowdGoal} onChange={(e) => setCrowdGoal(e.target.value)} placeholder="book a court and pay" aria-label="Crowd goal" /></Field>
+                <Field label="Seed" hint="Same seed, same personas."><Input value={crowdSeed} onChange={(e) => setCrowdSeed(e.target.value)} placeholder="random" spellCheck={false} className="font-mono text-[12.5px]" aria-label="Crowd seed" /></Field>
+              </div>
+            ) : null}
+            {kind === "full" || kind === "smoke" || kind === "regression" ? (
+              <Field label="Challenge round" hint="Before a bug counts, a Skeptic attacks it, a Defender answers with fresh evidence and a Reviewer judges.">
+                <Select aria-label="Challenge round" value={challenge} onChange={(e) => setChallenge(e.target.value as typeof challenge)}>
+                  <option value="">Project setting (Critical and High by default)</option>
+                  <option value="serious">Critical and High bugs</option>
+                  <option value="all">Every bug</option>
+                  <option value="off">Off: single review</option>
+                </Select>
+              </Field>
+            ) : null}
             {kind === "regression" ? (
               cases?.length ? (
                 <div className="space-y-2 rounded-[12px] border border-border p-3">
@@ -354,7 +380,7 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
               kind === "pr"
                 ? ["Branches", <span key="t" className="font-mono text-[12.5px]">{head && base ? `${head} into ${base}` : "-"}</span>]
                 : ["Target", <span key="t" className="font-mono text-[12.5px]">{target.replace(/^https?:\/\//, "") || "-"}</span>],
-              ["Run type", kind === "full" ? "Full run" : kind === "smoke" ? "Smoke run" : kind === "pr" ? "Branch or PR" : `Regression, ${caseIds.length} case${caseIds.length === 1 ? "" : "s"}`],
+              ["Run type", kind === "full" ? "Full run" : kind === "smoke" ? "Smoke run" : kind === "pr" ? "Branch or PR" : kind === "crowd" ? `User crowd, ${Number(crowdUsers) || 8} users` : `Regression, ${caseIds.length} case${caseIds.length === 1 ? "" : "s"}`],
               ["Browsers", browsers.map((b) => BROWSERS.find((x) => x.id === b)!.label).join(", ") || "-"],
               ["Brains", free ? <Badge key="f" tone="pass"><Leaf className="size-3" /> Free mode</Badge> : Object.values(models).some(Boolean) ? "Custom picks" : "Defaults from Settings"],
               ["Budget cap", money(budgetValue)],

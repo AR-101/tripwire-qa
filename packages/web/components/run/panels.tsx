@@ -75,7 +75,7 @@ export function FindingsList({ findings, runId, notABug, className, empty }: { f
                         </span>
                         <span className={cn("mt-0.5 line-clamp-2 text-[13px] leading-snug", dismissed && "line-through decoration-muted-foreground/60")}>{f.title}</span>
                         <span className="mt-0.5 block truncate text-[11.5px] text-muted-foreground">
-                          {f.page ? <span className="font-mono">{f.page}</span> : null}{f.page ? " · " : ""}found by {deskName(f.agent, f.agent.replace(/-\d+$/, ""))}
+                          {f.page ? <span className="font-mono">{f.page}</span> : null}{f.page ? " · " : ""}found by {deskName(f.agents?.[0] ?? f.agent, (f.agents?.[0] ?? f.agent).replace(/-\d+$/, ""))}
                         </span>
                       </span>
                     </Link>

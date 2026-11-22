@@ -18,6 +18,7 @@ import { SpringButton } from "@/components/motion/spring-button";
 import { SpringTabs, TabPanel } from "@/components/motion/spring-tabs";
 import { useToast } from "@/components/motion/toast";
 import { ImageLightbox } from "@/components/run/panels";
+import { ChallengePanel } from "@/components/run/challenge";
 import { agentName, sortFindings } from "@/components/screens/report";
 
 type Trace = { path: string; agent: string; at: string };
@@ -135,7 +136,8 @@ export function BugScreen({ id, fid }: { id: string; fid: string }) {
   const files = ev.filter((e) => !shots.includes(e) && !videos.includes(e));
   const involved = new Set([...(f.agents ?? [f.agent]), f.reviewedBy].filter(Boolean) as string[]);
   const myTraces = (traces ?? []).filter((t) => involved.has(t.agent));
-  const fixFromFile = md ? section(md.text, "Fix guide") : null;
+  // The bug file ends with a rule and a footer; neither belongs in the guide.
+  const fixFromFile = md ? section(md.text, "Fix guide")?.replace(/\s*-{3,}\s*$/, "").trimEnd() ?? null : null;
   const parts = (fixFromFile ? fixParts(fixFromFile) : null) ?? (f.fixHint ? fixParts(f.fixHint) : null);
   const clip = d.clips?.find((c) => c.findingId === fid);
 
@@ -248,6 +250,8 @@ export function BugScreen({ id, fid }: { id: string; fid: string }) {
               {md ? <TabPanel id="report" value={tab}><Markdown text={md.text} runId={id} /></TabPanel> : null}
             </div>
           </Card>
+
+          <ChallengePanel round={d.challenge?.rounds[f.id]} owed={d.challenge?.notChallenged.includes(f.id)} runId={id} />
 
           {fixFromFile || f.fixHint ? (
             <Card className="p-5">

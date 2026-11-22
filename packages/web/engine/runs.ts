@@ -10,6 +10,7 @@ import {
   preparePr, finishPr, stopBuilds, git, isRepo, prResult, readChange, localUrl, prPorts,
   DEFAULT_MODELS, linksFor, type ModelPlan, type ModelSpec, type TripwireConfig,
 } from "@tripwire/core";
+import { agentCards, challengePolicy, challengeState, challengeSummary, readCrowd } from "@tripwire/core";
 import { db } from "./db.ts";
 import { HttpError, ROOT, RUNS_DIR, RUN_ID, runDir } from "./paths.ts";
 import { getProject, projectConfig } from "./projects.ts";
@@ -165,6 +166,9 @@ export async function runDetail(id: string) {
     clips: readClips(dir),
     feedback: feedback.map((f) => ({ findingId: f.findingId, verdict: f.verdict, reason: f.reason, at: f.createdAt })),
     tickets: ticketsByFinding(dir),
+    challenge: { policy: challengePolicy(dir), ...challengeSummary(dir, challengePolicy(dir)), rounds: Object.fromEntries([...challengeState(dir)].map(([fid, s]) => [fid, { phase: s.phase, survived: s.outcome?.survived ?? null, score: s.outcome?.total ?? null, reason: s.outcome?.reason ?? null, judgedBy: s.judgedBy ?? null, noAttacks: s.noAttacks ?? null, attacks: s.attacks }])) },
+    crowd: readCrowd(dir),
+    cards: Object.fromEntries([...agentCards(dir)].map(([aid, c]) => [aid, c.label])),
   };
 }
 
@@ -200,7 +204,11 @@ const ModelStr = z.string().refine((s) => { try { parseModel(s); return true; } 
 
 export const StartInput = z.object({
   projectId: z.string().min(1),
-  kind: z.enum(["full", "smoke", "regression", "pr"]).default("full"),
+  kind: z.enum(["full", "smoke", "regression", "pr", "crowd"]).default("full"),
+  /** A user crowd: how many simulated users, the goal they chase and the seed that deals their personas. */
+  crowd: z.object({ users: z.number().int().min(2).max(50), goal: z.string().max(200).optional(), seed: z.union([z.number().int(), z.string().max(40)]).optional() }).optional(),
+  /** Which bugs must survive the challenge round before they count (default: the project's setting, else Critical and High). */
+  challenge: z.enum(["serious", "all", "off"]).optional(),
   /** Branch or PR runs: the repository folder and the two branches. */
   pr: z.object({
     repo: z.string().max(1000).optional(),
@@ -277,7 +285,7 @@ export async function startRun(raw: unknown) {
   const brief = await leadBrief(project.id, input, project.requirements);
   const team = new Team({
     root: ROOT, cfg, target, kind: input.kind, budgetUsd: input.budgetUsd,
-    concurrency: input.concurrency, maxAgents: input.maxAgents, models, brief,
+    concurrency: input.concurrency, maxAgents: input.maxAgents, models, brief, challenge: input.challenge,
     meta: { projectId: project.id, startedFrom: "dashboard", browsers: input.browsers, freeMode: input.freeMode, budgetUsd: input.budgetUsd },
   });
   const id = team.run.id;
@@ -288,7 +296,10 @@ export async function startRun(raw: unknown) {
     create: { id, projectId: project.id, kind: input.kind, mode: "app", status: "running", budget: input.budgetUsd },
     update: { status: "running" },
   });
-  void team.start()
+  const going = input.kind === "crowd"
+    ? team.startCrowd({ users: input.crowd?.users ?? cfg.crowd?.users ?? 8, goal: input.crowd?.goal?.trim() || undefined, seed: input.crowd?.seed === "" ? undefined : input.crowd?.seed })
+    : team.start();
+  void going
     .then(async (res) => {
       await db().run.update({ where: { id }, data: { status: team.run.kill.killed ? "stopped" : "finished", verdict: res.verdict, costUsd: res.cost.totalUsd, tokensUsed: res.cost.totalTokens, endedAt: new Date() } }).catch(() => {});
     })

@@ -24,6 +24,8 @@ const ROLES: Record<string, Role> = {
   "usability-accessibility": { label: "Usability and accessibility", short: "A11y", color: "#0EA5E9", room: "bay" },
   regression: { label: "Regression", short: "Regression", color: "#C4B5FD", room: "bay" },
   reviewer: { label: "Reviewer", short: "Reviewer", color: "#CBD5E1", room: "review" },
+  skeptic: { label: "Skeptic", short: "Skeptic", color: "#F87171", room: "review" },
+  "crowd-user": { label: "Crowd user", short: "User", color: "#34D399", room: "bay" },
   report: { label: "Reporter", short: "Reporter", color: "#FFD27A", room: "review" },
 };
 const CUSTOM = ["#F472B6", "#818CF8", "#2DD4BF", "#FBBF24", "#A78BFA", "#67E8F9"];
