@@ -57,39 +57,9 @@ How to cut a Tripwire QA release. Versions follow semantic versioning and tags l
 
 ## Before the first push
 
-### Replace the OWNER placeholder
+### Repository links
 
-`OWNER` stands for the GitHub account that will host the repository. Replace it with the real
-account name in these files:
-
-| File | Where |
-|---|---|
-| `SECURITY.md` | the repository link and the direct advisory link |
-| `CHANGELOG.md` | the release link at the bottom |
-| `.github/ISSUE_TEMPLATE/config.yml` | the Security policy contact link |
-| `examples/github/tripwire.yml` | `uses: OWNER/tripwire-qa@v0` and the comment above it |
-| `docs/getting-started.md` | the `git clone` URL |
-| `README.md` | the `git clone` URL and the Action example |
-| `docs/pr-testing.md` | the Action example |
-| `packages/site/components/site.ts` | `REPO`, which every link on the marketing site uses |
-| `packages/site/components/sections.tsx` | the `git clone` line in the quick start block |
-| `docs/releasing.md` | this section, which can then be deleted |
-
-Check for any that were added later. This should print nothing when you are done:
-
-```sh
-grep -rn "OWNER" . --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=tripwire-runs --exclude-dir=.tripwire | grep -v CODEOWNERS
-```
-
-`packages/core/src/pr/change.ts` matches the word `CODEOWNERS`. That is a file name, not the
-placeholder, so leave it alone.
-
-`SPEC.md` uses a different placeholder, `<owner>/tripwire-qa@v1`, in section 16. Update it at the
-same time if you want the spec to match.
-
-The site workflow builds with `SITE_BASE_PATH: /tripwire-qa`. That is right for a project page at
-`https://<account>.github.io/tripwire-qa`. Change it in `.github/workflows/site.yml` if the
-repository gets a different name or the site gets its own domain.
+The repository lives at `AR-101/tripwire-qa`. If it ever moves, search for that string and update the README, SECURITY.md, CHANGELOG.md, the issue template config, the docs, `examples/github/tripwire.yml` and `packages/site/components/site.ts`.
 
 ### GitHub settings to switch on
 

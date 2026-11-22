@@ -148,7 +148,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # both commits, for the diff and the base build
-      - uses: OWNER/tripwire-qa@v0
+      - uses: AR-101/tripwire-qa@v0
         with:
           budget: "5"
           fail-on: fail

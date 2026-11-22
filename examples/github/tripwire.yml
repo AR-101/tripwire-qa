@@ -36,8 +36,7 @@ jobs:
         with:
           fetch-depth: 0   # both the base and the head commits, for the diff and the base build
 
-      # OWNER is the GitHub account that publishes Tripwire QA.
-      - uses: OWNER/tripwire-qa@v0
+      - uses: AR-101/tripwire-qa@v0
         with:
           budget: "5"
           fail-on: fail

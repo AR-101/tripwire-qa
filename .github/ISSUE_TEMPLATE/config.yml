@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/OWNER/tripwire-qa/security/policy
+    url: https://github.com/AR-101/tripwire-qa/security/policy
     about: Do not open a public issue for a vulnerability in Tripwire QA. Read the Security policy and report it privately.

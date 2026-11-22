@@ -12,11 +12,11 @@ Fixes go into the latest 0.1.x release.
 
 Please report vulnerabilities in Tripwire QA privately, through GitHub:
 
-1. Go to https://github.com/OWNER/tripwire-qa
+1. Go to https://github.com/AR-101/tripwire-qa
 2. Open the **Security** tab
 3. Choose **Report a vulnerability**
 
-Direct link: https://github.com/OWNER/tripwire-qa/security/advisories/new
+Direct link: https://github.com/AR-101/tripwire-qa/security/advisories/new
 
 Do not open a public issue, discussion or pull request for a security problem.
 

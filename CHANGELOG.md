@@ -132,5 +132,5 @@ First public release.
 - `tripwire` with `init`, `doctor`, `run`, `pr`, `runs`, `report`, `pack`, `jira`, `tickets`, `mcp`,
   `notify`, `providers`, `browsers` and the standalone tools. See `docs/cli.md`.
 
-[0.2.0]: https://github.com/OWNER/tripwire-qa/releases/tag/v0.2.0
-[0.1.0]: https://github.com/OWNER/tripwire-qa/releases/tag/v0.1.0
+[0.2.0]: https://github.com/AR-101/tripwire-qa/releases/tag/v0.2.0
+[0.1.0]: https://github.com/AR-101/tripwire-qa/releases/tag/v0.1.0

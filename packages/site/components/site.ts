@@ -1,5 +1,5 @@
-// One place for the links the page points at. OWNER is replaced before the first push (docs/releasing.md).
-export const REPO = "https://github.com/OWNER/tripwire-qa";
+// One place for the links the page points at.
+export const REPO = "https://github.com/AR-101/tripwire-qa";
 export const LINKS = {
   repo: REPO,
   playbooks: `${REPO}/tree/main/playbooks`,

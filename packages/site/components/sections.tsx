@@ -304,7 +304,7 @@ export function Modes() {
 
 // ---------- 8. quick start ----------
 
-const COMMANDS = ["git clone https://github.com/OWNER/tripwire-qa.git", "cd tripwire-qa && npm i -g pnpm@9 && pnpm bootstrap", "pnpm demo"];
+const COMMANDS = ["git clone https://github.com/AR-101/tripwire-qa.git", "cd tripwire-qa && npm i -g pnpm@9 && pnpm bootstrap", "pnpm demo"];
 
 export function QuickStart() {
   const [copied, setCopied] = React.useState(false);

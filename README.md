@@ -44,7 +44,7 @@ Tools test, models think. An agent can only act through Tripwire's tools (browse
 You need [Node.js](https://nodejs.org) 22.18 or newer and Git.
 
 ```bash
-git clone https://github.com/OWNER/tripwire-qa.git
+git clone https://github.com/AR-101/tripwire-qa.git
 cd tripwire-qa
 npm install -g pnpm@9
 pnpm bootstrap
@@ -108,7 +108,7 @@ It exits 1 when the verdict is Not ready, so it drops into CI. Every command is 
 
 ```yaml
 # .github/workflows/tripwire.yml
-- uses: OWNER/tripwire-qa@v0
+- uses: AR-101/tripwire-qa@v0
 ```
 
 The full workflow is in [examples/github/tripwire.yml](examples/github/tripwire.yml). Tripwire builds the base and head branches, picks agents from the diff, and posts the verdict on the pull request. A styling-only change gets only the Cross-browser and Usability agents. Locally: `pnpm tripwire pr 42`. Details: [docs/pr-testing.md](docs/pr-testing.md).

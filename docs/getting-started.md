@@ -13,7 +13,7 @@ Tripwire QA is a QA team that runs on your computer. A Lead agent plans the work
 ## Set up
 
 ```bash
-git clone https://github.com/OWNER/tripwire-qa.git
+git clone https://github.com/AR-101/tripwire-qa.git
 cd tripwire-qa
 npm install -g pnpm@9
 pnpm bootstrap
