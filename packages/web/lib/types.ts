@@ -193,7 +193,7 @@ export interface Settings {
   ollamaUrl: string;
   ollamaUrlSource: "settings" | "env" | "default";
   models: Partial<Record<"lead" | "strong" | "cheap" | "reviewer" | "fallback", string>>;
-  runDefaults: { budgetUsd: number; concurrency: number; maxAgents: number; rateLimitPerSecond: number };
+  runDefaults: { budgetUsd: number; concurrency: number; maxAgents: number; rateLimitPerSecond: number; browsers: ("chromium" | "firefox" | "webkit")[]; challenge: "project" | "serious" | "all" | "off" };
   providers: { id: string; configured: boolean; defaults: { strong: string; cheap: string } }[];
   ollama?: { reachable: boolean; url: string; models: string[]; error?: string };
 }

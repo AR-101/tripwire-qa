@@ -40,6 +40,10 @@ export const RunDefaults = z.object({
   concurrency: z.number().int().min(1).max(8).default(4),
   maxAgents: z.number().int().min(1).max(40).default(25),
   rateLimitPerSecond: z.number().int().min(1).max(50).default(5),
+  /** Browsers a new run starts with. */
+  browsers: z.array(z.enum(["chromium", "firefox", "webkit"])).min(1).default(["chromium"]),
+  /** Challenge round for new runs: "project" leaves it to each project's own setting. */
+  challenge: z.enum(["project", "serious", "all", "off"]).default("project"),
 });
 
 async function getRaw(key: string) {

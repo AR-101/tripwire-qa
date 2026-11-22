@@ -13,9 +13,12 @@ All notable changes to Tripwire QA are recorded here. The format follows
   typeface (Outfit) everywhere. Buttons, tabs and the navigation are pills.
 - The sidebar is now a top bar, with a four-step strip under it that shows where you are:
   pick a project, set up the run, watch the team, read the proof.
-- Live run leads with the office floor, so you watch the agents work. Under it, one card per
-  agent: a wave in the agent's colour rises as it works and floods the card when it finishes,
-  and a chip pops up with what it is doing. Coverage and cost sit behind one button.
+- Live run is the office floor, one line on what is happening and the findings board. Agent
+  cards (a wave in the agent's colour rises as it works) and the coverage and cost tabs open
+  from one button.
+- The top bar has three places (Projects, Runs, Settings); pull requests, saved tests and
+  playbooks are under More. Project cards show a name, an address and the last result.
+- Settings, Run defaults: default browsers and a default challenge round for new runs.
 - New run is three things: a project, Quick check or Full test, and Start. Browsers, models,
   budget and the rest are behind Change and default to your Settings.
 - Status, verdict and severity badges are soft filled chips with an icon each.

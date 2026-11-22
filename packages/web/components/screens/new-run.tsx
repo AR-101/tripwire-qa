@@ -85,7 +85,7 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
   const [base, setBase] = React.useState("");
   const [head, setHead] = React.useState("");
   const [prTitle, setPrTitle] = React.useState("");
-  const [browsers, setBrowsers] = React.useState<Browser[]>(["chromium"]);
+  const [browsersPick, setBrowsers] = React.useState<Browser[] | null>(null);
   const [budget, setBudget] = React.useState("");
   const [free, setFree] = React.useState(false);
   const [models, setModels] = React.useState<Partial<Record<Role, string>>>({});
@@ -102,6 +102,10 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
   React.useEffect(() => { if (!pid && projects?.length) setPid(projects[0].id); }, [pid, projects]);
   React.useEffect(() => { if (project) setTarget((t) => (project.targets.some((x) => x.url === t) ? t : project.targets[0]?.url ?? "")); }, [project]);
   const defaults = prov?.runDefaults;
+  // Browsers and the challenge round start from Settings until they are changed for this run.
+  const usual = (defaults?.browsers ?? ["chromium"]).filter((b) => !eng || eng.engines[b]);
+  const browsers: Browser[] = browsersPick ?? (usual.length ? usual : ["chromium"]);
+  const usualChallenge = defaults && defaults.challenge !== "project" ? defaults.challenge : "";
   const budgetValue = budget === "" ? project?.budgetUsd ?? defaults?.budgetUsd ?? 2 : Number(budget);
   const caseIds = picked ?? (cases ?? []).map((c) => c.id);
   const running = active?.[0];
@@ -154,7 +158,7 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
           ...(maxAgents ? { maxAgents: Number(maxAgents) } : {}),
           ...(kind === "regression" ? { caseIds } : {}),
           ...(kind === "crowd" ? { crowd: { users: Number(crowdUsers) || 8, ...(crowdGoal.trim() ? { goal: crowdGoal.trim() } : {}), ...(crowdSeed.trim() ? { seed: /^\d+$/.test(crowdSeed.trim()) ? Number(crowdSeed.trim()) : crowdSeed.trim() } : {}) } } : {}),
-          ...(challenge && kind !== "pr" && kind !== "crowd" ? { challenge } : {}),
+          ...((challenge || usualChallenge) && kind !== "pr" && kind !== "crowd" ? { challenge: challenge || usualChallenge } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
         },
       });
@@ -410,7 +414,7 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
             {kind === "full" || kind === "smoke" || kind === "regression" ? (
               <Field label="Challenge round" hint="Before a bug counts, a Skeptic attacks it, a Defender answers with fresh evidence and a Reviewer judges.">
                 <Select aria-label="Challenge round" value={challenge} onChange={(e) => setChallenge(e.target.value as typeof challenge)}>
-                  <option value="">Project setting (Critical and High by default)</option>
+                  <option value="">{usualChallenge ? `Your usual (${{ serious: "Critical and High bugs", all: "every bug", off: "off" }[usualChallenge]})` : "Project setting (Critical and High by default)"}</option>
                   <option value="serious">Critical and High bugs</option>
                   <option value="all">Every bug</option>
                   <option value="off">Off: single review</option>

@@ -115,7 +115,6 @@ export function LiveRunScreen({ id }: { id: string }) {
   const selectedAgent = selected ? model.agents.get(selected) : undefined;
   const ended = mode === "replay" ? replay.clock.t >= replay.clock.duration : summary.status !== "running";
   const stage = stageOf(model, ended || !!model.verdict);
-  const testers = Math.max(0, team.length - 1);
 
   const stop = async () => {
     setStopping(true);
@@ -166,10 +165,9 @@ export function LiveRunScreen({ id }: { id: string }) {
               <p className="font-display text-[21px] font-semibold leading-tight tracking-tight">{stageLine(model, stage, shownVerdict)}</p>
               <div className="mt-3 max-w-[520px]"><StageTrack stage={stage} /></div>
             </div>
-            <dl className="grid grid-cols-4 gap-x-6 text-left">
+            <dl className="grid grid-cols-3 gap-x-8 text-left">
               {[
                 ["Bugs", <motion.span key={bugs.length} initial={{ scale: 1.5 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 380, damping: 12 }} className={cn("inline-block", bugs.length && "text-fail")}>{bugs.length}</motion.span>],
-                ["Working", <>{busy}<span className="text-[14px] text-muted-foreground">/{testers}</span></>],
                 [budget ? `of ${money(budget)}` : "Spent", <CountUp key="c" value={cost} format={(n) => money(n)} />],
                 [mode === "replay" ? "Replay" : "Time", duration(elapsed)],
               ].map(([k, v]) => (
@@ -208,12 +206,11 @@ export function LiveRunScreen({ id }: { id: string }) {
             <ReplayBar clock={replay.clock} items={replay.items} startMs={replay.startMs} play={replay.play} pause={replay.pause} seek={replay.seek} setSpeed={replay.setSpeed} />
           ) : null}
 
-          <AgentCards team={team} selected={selected} onSelect={setSelected} live={live} />
-
           <button type="button" onClick={() => setDetails((d) => !d)} aria-expanded={details}
             className="mx-auto flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground">
-            <ChevronDown className={cn("size-4 transition-transform duration-300", details && "rotate-180")} /> {details ? "Hide the details" : "Coverage, cost and more"}
+            <ChevronDown className={cn("size-4 transition-transform duration-300", details && "rotate-180")} /> {details ? "Hide the details" : `See all ${team.length} agents and the details`}
           </button>
+          {details ? <AgentCards team={team} selected={selected} onSelect={setSelected} live={live} /> : null}
           {details ? (
           <Card className="tw-rise @container p-4">
             <SpringTabs value={tab} onChange={setTab} tabs={[

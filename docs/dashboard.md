@@ -29,13 +29,11 @@ Do not put it behind a public proxy. It is built for one person at one computer.
 
 | Item | Where it goes |
 |---|---|
-| New run | The form that starts a run |
 | Projects | Every site your team tests |
 | Runs | Every run on this computer |
-| Pull requests | Branch and PR runs |
-| Regression | Saved journeys you can replay |
-| Playbooks | What each agent knows |
-| Settings | Keys, models, limits, connections, your data |
+| Settings | Keys, models, run defaults, connections, your data |
+| More | Pull requests (branch and PR runs), Saved tests (journeys you can replay) and Playbooks (what each agent knows) |
+| New run | The form that starts a run |
 
 While a run is going, a "Run in progress" chip takes you straight to it. The bar also holds the theme button (sun or moon).
 
@@ -71,9 +69,9 @@ One run at a time. If one is already going, stop it or let it finish first.
 
 ## Watching a run
 
-Opening a run shows the office: a drawn floor where each agent has a desk and you can watch it think, click, type and file. One line above it says what is happening, with the five stages (Plan, Map, Test, Review, Report) and four figures: bugs, agents working, spend and time.
+Opening a run shows the office: a drawn floor where each agent has a desk and you can watch it think, click, type and file. One line above it says what is happening, with the five stages (Plan, Map, Test, Review, Report) and three figures: bugs, spend and time. The findings board sits beside it.
 
-Under the office, each agent also has a card. A wave in its colour rises as it uses its steps and fills the card when it finishes, and a chip says what it is doing right now. **Coverage, cost and more** opens the detail tabs.
+**See all agents and the details** opens a card per agent (a wave in its colour rises as it uses its steps and fills the card when it finishes) and the Overview, Team, Coverage and Cost tabs.
 
 | Room | Who works there |
 |---|---|
@@ -132,7 +130,7 @@ Set the trackers up under Settings, Connections, or in `tripwire.config.ts`. Det
 | API keys | One key per provider. Saved keys are encrypted and win over `.env`. Remove one and `.env` is used again. |
 | Local models | The Ollama URL, and which models it has pulled. |
 | Default models | `lead`, `strong`, `cheap`, `reviewer` and `fallback` for runs started here. |
-| Run defaults | Budget, agents at once, team size cap, rate limit. |
+| Run defaults | Budget, agents at once, team size cap, rate limit, browsers and the challenge round. |
 | Connections | Jira, MCP servers, and whether a GitHub token is present. |
 | Your data | The folders where runs, settings and playbooks live. |
 

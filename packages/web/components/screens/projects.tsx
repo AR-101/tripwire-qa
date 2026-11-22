@@ -35,18 +35,10 @@ function ProjectCard({ p }: { p: Project }) {
           <h2 className="truncate font-display text-[17px] font-semibold">
             <Link href={`/projects/${p.id}`} className="after:absolute after:inset-0 after:content-['']">{p.name}</Link>
           </h2>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <SourceBadge source={p.source} />
-            <Badge tone={envTone(p.environment)}>{p.environment}</Badge>
-          </div>
+          <div className="mt-1 truncate text-[13px] text-muted-foreground">{p.targets.map((t) => t.url.replace(/^https?:\/\//, "")).join(", ")}</div>
         </div>
         <Button asChild size="sm" className="relative z-10 shrink-0"><Link href={`/runs/new?project=${p.id}`}><Play className="fill-current" /> Run</Link></Button>
       </div>
-      <ul className="mt-4 space-y-1.5 text-[13px] text-muted-foreground">
-        <li className="flex items-center gap-2"><Globe className="size-3.5 shrink-0" /><span className="truncate font-mono text-[12.5px] text-foreground/85">{p.targets.map((t) => t.url.replace(/^https?:\/\//, "")).join(", ")}</span></li>
-        <li className="flex items-center gap-2"><Route className="size-3.5 shrink-0" />{p.criticalFlows.length ? `${p.criticalFlows.length} critical flows: ${p.criticalFlows.slice(0, 3).join(", ")}${p.criticalFlows.length > 3 ? "..." : ""}` : "No critical flows yet"}</li>
-        <li className="flex items-center gap-2"><KeyRound className="size-3.5 shrink-0" />{p.testAccounts.length ? `${p.testAccounts.length} test account${p.testAccounts.length === 1 ? "" : "s"}` : "No test accounts"}</li>
-      </ul>
       <div className="mt-4 flex items-end justify-between gap-3 border-t border-border pt-3.5">
         {last ? (
           <div className="min-w-0">

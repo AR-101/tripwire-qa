@@ -36,7 +36,9 @@ const AUTO: Record<Role, string> = {
   reviewer: "a second provider's strong model when you have one, so findings get a fresh pair of eyes.",
   fallback: "a second provider's cheap model, when you have one.",
 };
-const RD: { key: keyof RunDefaults; label: string; hint: string; min: number; max: number; step: number; int?: boolean }[] = [
+type NumKey = "budgetUsd" | "concurrency" | "maxAgents" | "rateLimitPerSecond";
+const BROWSER_CHOICES = [["chromium", "Chromium", "Chrome and Edge"], ["firefox", "Firefox", "Gecko"], ["webkit", "WebKit", "Safari"]] as const;
+const RD: { key: NumKey; label: string; hint: string; min: number; max: number; step: number; int?: boolean }[] = [
   { key: "budgetUsd", label: "Budget cap per run (USD)", hint: "$0.05 to $100. A run wraps up before it goes over.", min: 0.05, max: 100, step: 0.05 },
   { key: "concurrency", label: "Agents at once", hint: "1 to 8. More is faster and pokes your site harder.", min: 1, max: 8, step: 1, int: true },
   { key: "maxAgents", label: "Team size cap", hint: "1 to 40 agents over the whole run.", min: 1, max: 40, step: 1, int: true },
@@ -246,30 +248,36 @@ function ModelsSection({ s, onChange }: { s: Settings; onChange: (v: Settings) =
 
 function RunDefaultsSection({ s, onChange }: { s: Settings; onChange: (v: Settings) => void }) {
   const toast = useToast();
-  const [draft, setDraft] = React.useState<Partial<Record<keyof RunDefaults, string>>>({});
+  const [draft, setDraft] = React.useState<Partial<Record<NumKey, string>>>({});
+  const [browsers, setBrowsers] = React.useState<RunDefaults["browsers"] | null>(null);
+  const [challenge, setChallenge] = React.useState<RunDefaults["challenge"] | null>(null);
+  const curBrowsers = browsers ?? s.runDefaults.browsers;
+  const curChallenge = challenge ?? s.runDefaults.challenge;
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
-  const val = (k: keyof RunDefaults) => draft[k] ?? String(s.runDefaults[k]);
+  const val = (k: NumKey) => draft[k] ?? String(s.runDefaults[k]);
   const bad = RD.filter((f) => {
     const raw = val(f.key).trim();
     const n = Number(raw);
     return raw === "" || !Number.isFinite(n) || n < f.min || n > f.max || (f.int && !Number.isInteger(n));
   }).map((f) => f.key);
-  const dirty = RD.some((f) => draft[f.key] !== undefined && Number(draft[f.key]) !== s.runDefaults[f.key]);
+  const dirty = RD.some((f) => draft[f.key] !== undefined && Number(draft[f.key]) !== s.runDefaults[f.key])
+    || curChallenge !== s.runDefaults.challenge || [...curBrowsers].sort().join() !== [...s.runDefaults.browsers].sort().join();
+  const noBrowser = curBrowsers.length === 0;
   const save = async () => {
     setBusy(true);
     setErr(null);
     try {
-      const res = await api<Settings>("/api/settings/run-defaults", { method: "PUT", json: Object.fromEntries(RD.map((f) => [f.key, Number(val(f.key))])) });
+      const res = await api<Settings>("/api/settings/run-defaults", { method: "PUT", json: { ...Object.fromEntries(RD.map((f) => [f.key, Number(val(f.key))])), browsers: curBrowsers, challenge: curChallenge } });
       onChange(res);
-      setDraft({});
+      setDraft({}); setBrowsers(null); setChallenge(null);
       toast({ title: "Run defaults saved", body: "New runs start from these.", tone: "success" });
     } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   };
   return (
     <Section id="defaults" icon={<Gauge />} title="Run defaults"
       intro="Where every new run starts. A project can set its own budget and rate limit, and the New run screen can change them for one run."
-      right={dirty || bad.length ? <SaveBar busy={busy} disabled={bad.length > 0} onSave={() => void save()} onDiscard={() => { setDraft({}); setErr(null); }} /> : null}>
+      right={dirty || bad.length ? <SaveBar busy={busy} disabled={bad.length > 0 || noBrowser} onSave={() => void save()} onDiscard={() => { setDraft({}); setBrowsers(null); setChallenge(null); setErr(null); }} /> : null}>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {RD.map((f) => (
           <Field key={f.key} label={f.label} hint={f.hint} error={bad.includes(f.key) ? `Pick ${f.int ? "a whole number" : "a number"} from ${f.min} to ${f.max}.` : undefined}>
@@ -277,6 +285,30 @@ function RunDefaultsSection({ s, onChange }: { s: Settings; onChange: (v: Settin
               value={val(f.key)} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} />
           </Field>
         ))}
+      </div>
+      <div className="mt-5 grid gap-5 md:grid-cols-2">
+        <Field label="Browsers" hint="What a new run tests in." error={noBrowser ? "Pick at least one browser." : undefined}>
+          <div className="flex flex-wrap gap-2">
+            {BROWSER_CHOICES.map(([id, label, hint]) => {
+              const on = curBrowsers.includes(id);
+              return (
+                <button key={id} type="button" aria-pressed={on} onClick={() => setBrowsers(on ? curBrowsers.filter((b) => b !== id) : [...curBrowsers, id])}
+                  className={cn("inline-flex h-11 items-center gap-2.5 rounded-[14px] border px-3.5 text-left transition-colors", on ? "border-primary/60 bg-primary/10" : "border-border hover:border-input hover:bg-accent/40")}>
+                  <span className={cn("grid size-4 place-items-center rounded-[5px] border transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "border-input")}>{on ? <Check className="size-3" strokeWidth={3} /> : null}</span>
+                  <span className="leading-tight"><span className="block text-[13px] font-medium">{label}</span><span className="block text-[11.5px] text-muted-foreground">{hint}</span></span>
+                </button>
+              );
+            })}
+          </div>
+        </Field>
+        <Field label="Challenge round" hint="Which bugs must survive a Skeptic before they count.">
+          <Select aria-label="Default challenge round" value={curChallenge} onChange={(e) => setChallenge(e.target.value as RunDefaults["challenge"])}>
+            <option value="project">Each project's own setting (Critical and High unless it says otherwise)</option>
+            <option value="serious">Critical and High bugs</option>
+            <option value="all">Every bug</option>
+            <option value="off">Off: single review</option>
+          </Select>
+        </Field>
       </div>
       {err ? <p className="mt-3 text-[12.5px] text-fail" role="alert">{err}</p> : null}
     </Section>

@@ -3,8 +3,9 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MotionConfig, motion } from "framer-motion";
+import { DropdownMenu as Menu } from "radix-ui";
 import { useReducedMotion } from "@/lib/reduced-motion";
-import { BookOpenText, Check, FolderKanban, GitPullRequest, History, Moon, Play, Repeat2, Settings2, ShieldCheck, Sun } from "lucide-react";
+import { BookOpenText, Check, ChevronDown, FolderKanban, GitPullRequest, History, Moon, Play, Repeat2, Settings2, ShieldCheck, Sun } from "lucide-react";
 import { cn, runTitle } from "@/lib/utils";
 import { useApi } from "@/lib/api";
 import { Toaster } from "@/components/motion/toast";
@@ -13,10 +14,13 @@ import { Tip, TooltipProvider } from "@/components/ui/overlay";
 const NAV = [
   { href: "/", label: "Projects", icon: FolderKanban, match: (p: string) => p === "/" || p.startsWith("/projects") },
   { href: "/runs", label: "Runs", icon: History, match: (p: string) => p === "/runs" || (p.startsWith("/runs/") && !p.startsWith("/runs/new")) },
-  { href: "/pulls", label: "Pull requests", icon: GitPullRequest, match: (p: string) => p.startsWith("/pulls") },
-  { href: "/regression", label: "Regression", icon: Repeat2, match: (p: string) => p.startsWith("/regression") },
-  { href: "/playbooks", label: "Playbooks", icon: BookOpenText, match: (p: string) => p.startsWith("/playbooks") },
   { href: "/settings", label: "Settings", icon: Settings2, match: (p: string) => p.startsWith("/settings") },
+];
+// Used less often, so they wait under "More".
+const MORE = [
+  { href: "/pulls", label: "Pull requests", hint: "Test a branch before it merges", icon: GitPullRequest, match: (p: string) => p.startsWith("/pulls") },
+  { href: "/regression", label: "Saved tests", hint: "Replay journeys that passed before", icon: Repeat2, match: (p: string) => p.startsWith("/regression") },
+  { href: "/playbooks", label: "Playbooks", hint: "What each agent knows", icon: BookOpenText, match: (p: string) => p.startsWith("/playbooks") },
 ];
 
 export function Logo({ className }: { className?: string }) {
@@ -124,10 +128,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           on ? "text-pill-foreground" : "text-muted-foreground hover:text-foreground")}>
                         {on ? <motion.span layoutId="nav-on" className="absolute inset-0 -z-10 rounded-full bg-pill shadow-[0_8px_22px_-10px_rgba(0,0,0,.7)]" transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 22, mass: 0.9 }} /> : null}
                         <n.icon className={cn("size-[17px] shrink-0 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)]", !on && "group-hover:-translate-y-0.5 group-hover:scale-110")} />
-                        <span className="hidden min-[1120px]:inline">{n.label}</span>
+                        <span>{n.label}</span>
                       </Link>
                     );
                   })}
+                  {(() => {
+                    const cur = MORE.find((m) => m.match(path));
+                    return (
+                      <Menu.Root>
+                        <Menu.Trigger className={cn("group relative flex h-10 items-center gap-1.5 rounded-full px-3.5 text-[13.5px] font-semibold outline-offset-2 transition-colors duration-200", cur ? "text-pill-foreground" : "text-muted-foreground hover:text-foreground")}>
+                          {cur ? <motion.span layoutId="nav-on" className="absolute inset-0 -z-10 rounded-full bg-pill shadow-[0_8px_22px_-10px_rgba(0,0,0,.7)]" transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 22, mass: 0.9 }} /> : null}
+                          {cur ? <cur.icon className="size-[17px] shrink-0" /> : null}
+                          {cur ? cur.label : "More"}
+                          <ChevronDown className="size-3.5 transition-transform duration-300 group-data-[state=open]:rotate-180" />
+                        </Menu.Trigger>
+                        <Menu.Portal>
+                          <Menu.Content align="end" sideOffset={10} className="z-50 w-[280px] rounded-[20px] border border-border bg-popover p-1.5 shadow-2xl data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-top-2">
+                            {MORE.map((m) => (
+                              <Menu.Item key={m.href} asChild>
+                                <Link href={m.href} className="flex items-center gap-3 rounded-[14px] px-3 py-2.5 outline-none transition-colors data-[highlighted]:bg-accent">
+                                  <span className="grid size-9 shrink-0 place-items-center rounded-[11px] bg-secondary"><m.icon className="size-[17px]" /></span>
+                                  <span className="min-w-0"><span className="block text-[13.5px] font-semibold">{m.label}</span><span className="block text-[12px] text-muted-foreground">{m.hint}</span></span>
+                                </Link>
+                              </Menu.Item>
+                            ))}
+                          </Menu.Content>
+                        </Menu.Portal>
+                      </Menu.Root>
+                    );
+                  })()}
                 </nav>
 
                 <div className="flex shrink-0 items-center gap-2">
