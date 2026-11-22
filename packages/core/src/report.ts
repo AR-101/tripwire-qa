@@ -4,6 +4,7 @@
 // Reporter's report.md supplies the narrative sections (summary, top risks, fix first, retest...).
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cardStats } from "./arena/card-stats.ts";
+import { crowdHtml, readCrowd } from "./crowd.ts";
 import { join } from "node:path";
 import { boardState } from "./board.ts";
 import { agentName, collectBugs, finderOf, readFixGuides, SAFE_EVIDENCE, type BugContext, type Feedback } from "./bugfile.ts";
@@ -200,6 +201,8 @@ th{color:var(--muted);font-weight:600;font-size:12px;letter-spacing:.04em;text-t
 .chip.base{color:var(--muted);border-style:dashed}
 .chip.ticket{color:var(--amber-ink);text-decoration:none}
 a.chip.ticket:hover{text-decoration:underline}
+.crowd .bar{display:inline-block;width:150px;height:8px;border-radius:4px;background:rgba(127,127,127,.22);overflow:hidden;vertical-align:middle}
+.crowd .bar i{display:block;height:100%;background:#FF9F1C}
 .change{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
 .change .files code{word-break:break-all}
 .id{font-family:var(--mono);font-size:13px;font-weight:600;white-space:nowrap}
@@ -438,6 +441,10 @@ ${SEVERITIES.map((s) => { const n = bugs.filter((b) => b.finding.severity === s)
 
   const cards = bugs.length ? `<section class="bugs"><h2>Bug details</h2>${bugs.map(card).join("")}</section>` : "";
 
+  // ----- user crowd -----
+  const crowd = readCrowd(dir);
+  const crowdSection = crowd ? crowdHtml(crowd, (x) => esc(x), fileHref) : "";
+
   // ----- tester cards -----
   const stats = cardStats(dir);
   const cardTable = (title: string, rows: { name: string; agents: number; bugs: number; findings: number }[]) => `<div><h4>${title}</h4><table><thead><tr><th>${title.replace(/s$/, "")}</th><th>Testers</th><th>Confirmed bugs</th><th>All findings</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.agents}</td><td>${r.bugs}</td><td>${r.findings}</td></tr>`).join("")}</tbody></table></div>`;
@@ -516,6 +523,7 @@ ${risks ? `<h2>Top risks</h2>${prose(risks)}` : ""}
 ${severity}
 ${table}
 ${actions}
+${crowdSection}
 ${cards}
 ${cardsHtml}
 ${reviewHtml}

@@ -144,3 +144,42 @@ test("Claude Code mode: a High bug cannot finish a run as Ready until it survive
   assert.deepEqual(state.survived, ["F-001"]);
   assert.deepEqual(state.notChallenged, []);
 });
+
+test("Claude Code mode crowd: Tripwire deals the personas and counts; a claim without the last milestone is not reached", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tw-cc-crowd-"));
+  tw(["init", "--target", "http://127.0.0.1:9"], dir);
+  const cfgFile = join(dir, "tripwire.config.ts");
+  writeFileSync(cfgFile, readFileSync(cfgFile, "utf8").replace("budgetUsd: 2,", 'budgetUsd: 2,\n  crowd: { goals: [{ name: "buy", start: "/", milestones: [{ name: "Shop", url: "^/shop" }, { name: "Done", url: "^/done" }] }] },'));
+  const started = JSON.parse(tw(["crowd", "new", "--users", "4", "--seed", "5", "--goal", "buy"], dir).out);
+  assert.equal(started.users.length, 4);
+  assert.equal(started.start, "http://127.0.0.1:9/");
+  assert.equal(new Set(started.users.map((u: { persona: string }) => u.persona)).size, 4);
+  const again = JSON.parse(tw(["crowd", "new", "--users", "4", "--seed", "5", "--goal", "buy"], dir).out);
+  assert.deepEqual(again.users.map((u: { persona: string }) => u.persona), started.users.map((u: { persona: string }) => u.persona), "same seed, same personas");
+  const runDir = resolve(dir, again.run.replace(/^.*(tripwire-runs[\\/][^\s"]+).*$/s, "$1"));
+  mkdirSync(join(runDir, "evidence"), { recursive: true });
+  const rec = (id: string, o: Record<string, unknown>) => {
+    writeFileSync(join(runDir, "evidence", `${id}-end.png`), "png");
+    const f = join(dir, `${id}.json`);
+    writeFileSync(f, JSON.stringify({ steps: 6, evidence: [`evidence/${id}-end.png`], ...o }));
+    return tw(["crowd", "record", "--as", id, "--file", f], dir);
+  };
+  const B = "http://127.0.0.1:9";
+  assert.equal(rec("user-1", { ended: "done", text: "The page says thank you.", urls: [`${B}/`, `${B}/shop`, `${B}/done`] }).code, 0);
+  assert.equal(rec("user-2", { ended: "done", text: "I pressed buy, so it is done.", urls: [`${B}/`, `${B}/shop`] }).code, 0);
+  assert.equal(rec("user-3", { ended: "gave_up", text: "I could not find the basket anywhere.", urls: [`${B}/`, `${B}/shop`] }).code, 0);
+  const outside = rec("user-4", { ended: "gave_up", text: "I ended up somewhere else.", urls: ["https://example.com/"] });
+  assert.equal(outside.code, 2, "a page outside the allowlist is refused");
+  assert.equal(rec("user-9", { ended: "done", text: "Not a user of this crowd.", urls: [`${B}/`] }).code, 1);
+
+  const done = JSON.parse(tw(["crowd", "finish"], dir).out);
+  assert.equal(done.result, "1 of 4 reached the goal");
+  assert.deepEqual(done.counts, { reached: 1, gave_up: 1, stuck: 1, out_of_budget: 0, stopped: 0, error: 1 });
+  assert.deepEqual(done.funnel, [{ milestone: "Shop", reached: 3 }, { milestone: "Done", reached: 1 }]);
+  const crowd = JSON.parse(readFileSync(join(runDir, "crowd.json"), "utf8"));
+  const u2 = crowd.users.find((u: { id: string }) => u.id === "user-2");
+  assert.deepEqual([u2.outcome, u2.verified], ["stuck", false], "user 2 said done but never reached /done");
+  assert.match(crowd.users.find((u: { id: string }) => u.id === "user-4").said, /never reported back/);
+  assert.match(readFileSync(join(runDir, "report.html"), "utf8"), /<h2>User crowd<\/h2>/);
+  assert.equal(JSON.parse(readFileSync(join(runDir, "run.json"), "utf8")).verdict, "1 of 4 reached the goal");
+});

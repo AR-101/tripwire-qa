@@ -50,6 +50,14 @@ export interface TripwireConfig {
    * bug; "off" keeps the single review. Pull request runs use their base-branch check instead.
    */
   challenge?: "serious" | "all" | "off";
+  /**
+   * The user crowd (`tripwire crowd`): goals simulated users chase, each with optional milestones
+   * Tripwire checks against the page address or its text, so "reached" is not just a user's claim.
+   *   crowd: { users: 12, goals: [{ name: "book a court and pay", start: "/", milestones: [
+   *     { name: "Picked a court", url: "^/courts/" }, { name: "Checkout", url: "^/checkout" },
+   *     { name: "Booked", text: "Booking confirmed" } ] }] }
+   */
+  crowd?: { users?: number; goals?: { name: string; start?: string; milestones?: { name: string; url?: string; text?: string }[] }[] };
 }
 
 /** Walks up from cwd until it finds tripwire.config.ts (the project root). */

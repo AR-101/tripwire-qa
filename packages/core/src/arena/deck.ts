@@ -31,8 +31,9 @@ export const cardId = (c: Card) => `${c.persona.id}+${c.tour.id}+${c.technique.i
 export const cardLabel = (c: Card) => `${c.persona.name} · ${c.tour.name} · ${c.technique.name}`;
 
 export function loadCatalogue(root: string): CatalogueT {
-  const file = join(root, "playbooks", "cards.json");
-  if (!existsSync(file)) throw new Error("playbooks/cards.json is missing. It holds the personas, tours and techniques that tester cards are dealt from.");
+  // A project's own playbooks/cards.json wins; otherwise the one Tripwire ships with.
+  const file = [join(root, "playbooks", "cards.json"), join(import.meta.dirname, "..", "..", "..", "..", "playbooks", "cards.json")].find((f) => existsSync(f));
+  if (!file) throw new Error("playbooks/cards.json is missing. It holds the personas, tours and techniques that tester cards are dealt from.");
   const parsed = Catalogue.safeParse(JSON.parse(readFileSync(file, "utf8")));
   if (!parsed.success) throw new Error(`playbooks/cards.json: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
   for (const key of ["personas", "tours", "techniques"] as const) {

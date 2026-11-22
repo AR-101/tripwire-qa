@@ -8,7 +8,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { join } from "node:path";
 import { z } from "zod";
 import type { TripwireConfig } from "./config.ts";
-import { boardState } from "./board.ts";
+import { boardState, postFinding } from "./board.ts";
 import { listCases } from "./cases.ts";
 import { PLAYBOOK_SECTIONS } from "./playbooks.ts";
 import { buildReport } from "./reporting.ts";
@@ -22,6 +22,7 @@ import { boardTools } from "./tools/board.ts";
 import { reaTools, reaEnabled, closeRea } from "./tools/rea.ts";
 import { gitTools } from "./pr/git.ts";
 import { cardId, cardLabel, cardNotes, deal, estimate, estimateLine, freshSeed, loadCatalogue, type Card } from "./arena/index.ts";
+import { crowdLine, milestoneHit, outcomeLabel, outcomeOf, placeOf, resolveGoal, summarize, writeCrowd, type CrowdResult, type CrowdUser } from "./crowd.ts";
 import { challengeBrief, challengeState, challengeSummary, needsChallenge, RUBRIC_TEXT, type ChallengePolicy } from "./challenge.ts";
 import { ChangeImpactOutput, fallbackPlan, planFromImpact, prVerdict, saveChange, type ChangePlan, type ChangeSummary, type PrInfo } from "./pr/change.ts";
 
@@ -145,7 +146,7 @@ interface AgentRecord {
 export interface TeamOptions {
   root: string;
   cfg: TripwireConfig;
-  kind?: "full" | "smoke" | "regression" | "pr";
+  kind?: "full" | "smoke" | "regression" | "pr" | "crowd";
   target?: string;
   budgetUsd?: number;
   concurrency?: number;
@@ -359,6 +360,151 @@ export class Team {
       }
     })();
     return { id, model: rec.model, tier, stepBudget: rec.stepBudget, queued: this.running >= (this.opts.concurrency ?? 4) };
+  }
+
+  // ----- user crowd -----
+
+  /**
+   * A crowd run: no Lead. Tripwire deals a persona to each simulated user, lets every one try
+   * the goal through the guarded browser, and counts what happened in code. Users who did not
+   * make it leave a screenshot of where they stopped; a place where three or more stopped goes
+   * to the board for a person (or the Reviewer) to look at.
+   */
+  async startCrowd(input: { users: number; goal?: string; seed?: number | string; allowUnpriced?: boolean; onResult?: (r: CrowdResult) => void }) {
+    const cfg = this.opts.cfg;
+    const users = input.users;
+    if (!Number.isInteger(users) || users < 2 || users > 50) throw new Error("A crowd is 2 to 50 users.");
+    const goal = resolveGoal(cfg, input.goal);
+    const seed = input.seed ?? freshSeed();
+    const target = this.opts.target ?? cfg.targets[0].url;
+    const model = this.models.cheap;
+    const cat = loadCatalogue(this.opts.root);
+    const cards = deal(users, seed, cat);
+    const patienceOf = (c: Card) => c.persona.patience ?? 25;
+    const est = estimate(cards.map((c) => ({ agents: 1, callsPerAgent: Math.round(patienceOf(c) * 0.8), provider: model.provider, model: model.model, inputTokensPerCall: 14_000 })));
+    if (est.unpriced.length && !input.allowUnpriced && !this.opts.providerFor) throw new Error(`No price is known for ${est.unpriced.join(", ")}, so the dollar budget could not stop a crowd of ${users}. Pick a priced model for the cheap tier, or pass --allow-unpriced to run it anyway and watch the token count.`);
+    this.engines = this.opts.engines ?? await browserEngines();
+    this.emit({ type: "run.started", kind: "crowd", models: this.models, engines: this.engines });
+    this.emit({ type: "crowd.started", users, seed, goal: goal.name, milestones: goal.milestones.map((m) => m.name), estimate: estimateLine(est) });
+    const startUrl = new URL(goal.start ?? "/", target).href;
+    const acc = this.run.vault.describe();
+    const perUserUsd = Math.max(((this.run.cost.budgetUsd ?? 5) / users) * 2, 0.02);
+    const results: CrowdUser[] = [];
+
+    const one = async (card: Card, i: number) => {
+      const id = `user-${i + 1}`;
+      const patience = patienceOf(card);
+      const provider = this.provider("cheap", "crowd-user");
+      const rec: AgentRecord = { id, type: "crowd-user", tier: "cheap", scope: [goal.name], successCriteria: [], stepBudget: patience, model: `${provider.id}:${provider.model}`, status: "queued", inbox: [], reported: true,
+        card: { id: cardId(card), label: card.persona.name, persona: card.persona.name, tour: "", technique: "", seed } };
+      this.agents.set(id, rec);
+      this.emit({ type: "agent.spawn", agentId: id, agentType: "crowd-user", tier: "cheap", model: rec.model, scope: [goal.name], successCriteria: [], stepBudget: patience, card: card.persona.name });
+      const context = agentContext(this.run, id);
+      context.browser.profile = card.persona.profile;
+      const seen: string[] = [];
+      const evidence: string[] = [];
+      let where = startUrl, calls = 0;
+      const said: { kind?: "done" | "gave_up"; text?: string } = {};
+      const shot = async (label: string) => { try { if (context.browser.page) evidence.push(await context.browser.screenshot(label)); } catch { /* the page may be gone */ } };
+      // After every action Tripwire looks at the page itself: where the user is, and which milestones it has passed.
+      const track = async () => {
+        const page = context.browser.page;
+        if (!page) return;
+        try {
+          where = page.url();
+          const pending = goal.milestones.filter((m) => !seen.includes(m.name));
+          if (!pending.length) return;
+          const text = pending.some((m) => m.text) ? await page.locator("body").innerText({ timeout: 1500 }).catch(() => "") : "";
+          for (const m of pending) if (milestoneHit(m, where, text)) seen.push(m.name);
+        } catch { /* navigating */ }
+      };
+      const ACTIONS = ["browser.open", "browser.goto", "browser.click", "browser.fill", "browser.select", "browser.press", "browser.scroll", "browser.hover", "browser.snapshot"];
+      const tools: Tool[] = [
+        ...pick(browserTools, ACTIONS).map((t) => ({ ...t, run: async (inp: unknown, ctx: ToolContext) => {
+          try { return await t.run(inp as never, ctx); }
+          finally { await track(); if (++calls === patience) await shot("last-step"); }
+        } }) as Tool),
+        defineTool({
+          name: "crowd.done", description: "You reached the goal and the page shows it. Ends your session.",
+          schema: z.object({ claim: z.string().min(8).describe("what on the page tells you the goal was reached") }),
+          run: async (inp) => { await track(); await shot("done"); said.kind = "done"; said.text = inp.claim; return { ended: true }; },
+        }),
+        defineTool({
+          name: "crowd.give_up", description: "Your persona would walk away now. Ends your session.",
+          schema: z.object({ reason: z.string().min(12).describe("what you were doing, what you saw, why you stopped"), wanted: z.string().optional().describe("the thing you were trying to do next") }),
+          run: async (inp) => { await track(); await shot("gave-up"); said.kind = "gave_up"; said.text = inp.wanted ? `${inp.reason} (Wanted: ${inp.wanted})` : inp.reason; return { ended: true }; },
+        }),
+      ];
+      const notes = [
+        "## Runtime (crowd run)",
+        `You are \`${id}\`, one simulated user among ${users}. Use only the tools you are given.`,
+        `Allowed target: ${target}. Everything else is blocked in code.`,
+        acc.length ? `If the goal needs an account, use this test account (the password placeholder is filled in for you): ${acc[i % acc.length].role}: ${acc[i % acc.length].email} / ${acc[i % acc.length].password}.` : "No test account is configured. If the goal needs one, sign up the way a new visitor would if the product lets you.",
+        "Dialogs: a confirm or prompt an action opens is dismissed unless you pass dialog: \"accept\" on that action.",
+        "## Who you are",
+        `**${card.persona.name}.** ${card.persona.how}${card.persona.profile.keyboardOnly ? " You can only use the keyboard: browser.press and browser.fill." : ""}`,
+        `Your patience: ${patience} actions. A real person like you would not spend more.`,
+      ].join("\n");
+      const overBudget = () => (this.run.cost.snapshot().agents.find((a) => a.agentId === id)?.costUsd ?? 0) > perUserUsd;
+      let status = "failed";
+      let steps = 0;
+      await this.slot();
+      try {
+        rec.status = "running"; rec.startedAt = new Date().toISOString();
+        const r = await runAgent(this.run, {
+          id, system: buildSystem(this.opts.root, "crowd-user", notes), model: provider, tools, stepBudget: patience, context,
+          task: `Your goal: ${goal.name}.\nStart at ${startUrl}. Behave as your persona would, one action at a time. End with crowd.done when the page shows the goal was reached, or crowd.give_up when your persona would walk away.`,
+          onEvent: this.onAgentEvent,
+          shouldStop: () => (said.kind ? "the user finished" : overBudget() ? "this user's share of the budget is spent" : undefined),
+        });
+        status = r.status; steps = r.stepsUsed;
+        rec.result = r as AgentResult<AgentOutputT>;
+      } catch (e) {
+        rec.result = { agentId: id, status: "failed", text: "", stepsUsed: steps, turns: 0, error: (e as Error).message, messages: [] };
+      } finally {
+        const { outcome, verified } = outcomeOf({ said: said.kind, status: said.kind ? "done" : status, goal, milestones: seen, overBudget: !said.kind && overBudget() });
+        const p = card.persona.profile;
+        const user: CrowdUser = {
+          id, persona: card.persona.name, device: [p.viewport ?? "1440x900", p.touch && "touch", p.network && p.network !== "normal" && p.network, p.keyboardOnly && "keyboard only"].filter(Boolean).join(", "),
+          outcome, verified, steps, patience, where: placeOf(where), milestones: seen, ...(said.text ? { said: said.text } : {}), evidence,
+          costUsd: this.run.cost.snapshot().agents.find((a) => a.agentId === id)?.costUsd ?? 0,
+        };
+        results.push(user);
+        rec.status = said.kind ? "done" : (status as AgentRecord["status"]);
+        rec.endedAt = new Date().toISOString();
+        this.saveAgent(rec);
+        this.emit({ type: "agent.done", agentId: id, status: rec.status, stepsUsed: steps, summary: `${outcomeLabel(outcome)} at ${user.where}${said.text ? `: ${said.text.slice(0, 120)}` : ""}` });
+        this.emit({ type: "crowd.user", agentId: id, persona: user.persona, outcome, where: user.where, milestones: seen });
+        this.release();
+      }
+    };
+    await Promise.allSettled(cards.map((c, i) => one(c, i)));
+    results.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+    const result = summarize(goal, seed, target, results);
+    input.onResult?.(result);
+    writeCrowd(this.run.dir, result);
+    // The same place stopping three or more users is worth a person's look. It goes on the board as needs_review, with the screenshots.
+    for (const s of result.stuckAt.filter((x) => x.users.length >= 3)) {
+      try {
+        postFinding(this.run.dir, {
+          agent: "crowd", type: "needs_review", title: `${s.users.length} of ${users} crowd users stopped at ${s.where}`.slice(0, 140), page: s.where,
+          actual: `Users ${s.users.join(", ")} did not reach the goal "${goal.name}" and ended on this page. In their own words: ${results.filter((u) => s.users.includes(u.id) && u.said).map((u) => `${u.id} (${u.persona}): ${u.said}`).join(" | ").slice(0, 900) || "they said nothing"}`,
+          expected: `Users can get past this page on the way to "${goal.name}".`,
+          evidence: s.evidence.map((path) => ({ kind: "screenshot", path, caption: "Where a crowd user stopped" })),
+        });
+      } catch (e) { this.emit({ type: "report.warning", message: `Could not post the crowd finding for ${s.where}: ${(e as Error).message}` }); }
+    }
+    const killed = this.run.kill.killed;
+    const verdict = crowdLine(result);
+    const meta = JSON.parse(readFileSync(join(this.run.dir, "run.json"), "utf8"));
+    const final = { ...meta, endedAt: new Date().toISOString(), verdict, cost: this.run.cost.snapshot(), crowd: { users, seed, goal: goal.name, counts: result.counts } };
+    writeFileSync(join(this.run.dir, "run.json"), JSON.stringify(final, null, 2));
+    writeFileSync(join(this.run.dir, "report.md"), `# ${cfg.name}: crowd report\n\n**${verdict}** (goal: ${goal.name}, seed ${seed}).\n`);
+    const built = await buildReport(this.run.dir, { clips: false, pdf: !killed && this.opts.reportPdf !== false });
+    for (const e of built.errors) this.emit({ type: "report.warning", message: e });
+    writeFileSync(join(this.run.dir, "run.json"), JSON.stringify({ ...final, status: killed ? "stopped" : "finished" }, null, 2));
+    this.emit({ type: "run.finished", verdict, costUsd: this.run.cost.totalUsd });
+    return { dir: this.run.dir, verdict, crowd: result, report: built.html || join(this.run.dir, "report.html"), pdf: built.pdf?.file ?? null, cost: this.run.cost.snapshot() };
   }
 
   // ----- tester cards -----

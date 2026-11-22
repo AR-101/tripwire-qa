@@ -18,6 +18,7 @@ Get going
 Test (App mode: keys come from .env; Claude Code mode needs none)
   run                      the whole team: Lead, testers, Reviewer, report. Ctrl+C stops everything
   pr <number>              test a pull request (or --base B --head H, or --ci in a workflow)
+  crowd                    simulated users with different personas try one goal; code counts who made it
 
 Results
   runs                     every run with its verdict and bug counts
@@ -156,6 +157,28 @@ tripwire cards deal [--type exploratory] [--count 3] [--seed S] [--dry-run]
   agent id in the current run and prints the notes to paste into each sub-agent's prompt.
   (In App mode the Lead deals with its agent.spawnCrowd tool.)`;
 
+const CROWD = `tripwire crowd [--users 8] [--goal "book a court and pay"] [--seed S] [--target URL] [--base-url URL]
+               [--budget 2] [--concurrency 4] [--allow-unpriced] [--dry-run] [--json]
+  A crowd of simulated users, each a different persona (a phone in a hurry, a keyboard-only user,
+  a first-timer...), tries one goal through the real product. Tripwire counts what happened:
+  who reached the goal, who gave up, who got stuck, and where. No Lead and no bug hunt.
+  --users          2 to 50 (default: crowd.users in tripwire.config.ts, else 8)
+  --goal           a goal named in crowd.goals (with milestones Tripwire checks), or any plain words
+  --seed           the same seed deals the same personas in the same order
+  --base-url       also run the same crowd on this build first, then compare: who made it before
+                   and not now. Both URLs must be targets in tripwire.config.ts.
+  --dry-run        print the personas and the cost estimate, spend nothing
+  --allow-unpriced run even when the model has no known price (the dollar budget cannot stop it)
+  The estimate prints before anything is spent. A place where 3 or more users stopped goes to the
+  findings board as needs_review, with their screenshots.
+tripwire crowd compare <base run> <head run> [--json]   compare two crowd runs
+
+Claude Code mode (the session runs the users as sub-agents; Tripwire deals and counts)
+  crowd new [--users 5] [--goal G] [--seed S] [--target URL]   start a crowd run, prints each user's persona
+  crowd record --as user-1 '<json>' | --file f.json            one user's result:
+        {"ended":"done|gave_up|out_of_patience","text":"...","urls":["every page it was on"],"steps":12,"evidence":["evidence/user-1-end.png"]}
+  crowd finish                                                 counts the crowd, writes crowd.json and the report`;
+
 const DOCTOR = `tripwire doctor [--json]
 Checks what a first run trips over and says how to fix each thing: Node version, Chromium,
 tripwire.config.ts, whether each target answers, whether App mode's models can answer (keys are
@@ -180,6 +203,6 @@ export const COMMAND_HELP: Record<string, string> = {
   run: RUN, start: RUN, init: INIT, runs: RUNS, report: REPORT, pack: PACK,
   jira: JIRA, tickets: TICKETS, mcp: MCP, notify: NOTIFY, board: BOARD, collect: COLLECT, guard: GUARD,
   a11y: TOOLS, layout: TOOLS, http: TOOLS, crawl: TOOLS, lighthouse: TOOLS, net: TOOLS,
-  doctor: DOCTOR, cards: CARDS, browsers: BROWSERS, providers: PROVIDERS, pr: `${PR_HELP}\n${EXIT_CODES}`,
+  doctor: DOCTOR, cards: CARDS, crowd: CROWD, browsers: BROWSERS, providers: PROVIDERS, pr: `${PR_HELP}\n${EXIT_CODES}`,
 };
 export const COMMANDS = Object.keys(COMMAND_HELP);

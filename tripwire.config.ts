@@ -18,6 +18,22 @@ export default {
   criticalFlows: ["sign up", "log in", "book a court and pay", "cancel a slot and get refunded", "view my bookings"],
   budgetUsd: 2,
   rateLimitPerSecond: 5,
+  // The user crowd (`pnpm tripwire crowd`): simulated users chase this goal. Tripwire checks each
+  // milestone against the page address itself, so "reached" is never just a user's word.
+  crowd: {
+    users: 8,
+    goals: [{
+      name: "book a court and pay", start: "/",
+      milestones: [
+        { name: "Opened a court", url: "^/courts/\\d+" },
+        { name: "Reached checkout", url: "^/checkout" },
+        { name: "Booking made", url: "^/bookings/\\d+" },
+      ],
+    }],
+  },
+  // The challenge round: "serious" (default) puts every Critical and High bug through a Skeptic,
+  // a Defender and a Reviewer before it counts. "all" does it for every bug, "off" for none.
+  // challenge: "serious",
   // Models are picked from whichever provider has a key in .env (or Ollama when none does).
   // Pin them here when you want to: models: { lead: "anthropic:claude-opus-5-5", cheap: "ollama:qwen3:8b" },
   // Bugs to Jira: one issue per confirmed bug, screenshots attached, never filed twice.

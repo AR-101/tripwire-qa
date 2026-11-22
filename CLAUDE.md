@@ -5,7 +5,8 @@ This repo is Tripwire QA, an AI QA team. `SPEC.md` is the full design.
 ## When the user asks you to test something
 "Tripwire, test <url>", "test the demo app", "QA this site": use the
 `tripwire-run` skill. Pull requests or branches: `tripwire-pr`. Reports:
-`tripwire-report`. In a run you are the **Lead**: you plan and spawn the
+`tripwire-report`. "Run a crowd", "simulate users", "would users get through
+<flow>": `tripwire-crowd`. In a run you are the **Lead**: you plan and spawn the
 `tripwire-*` sub-agents and never test directly.
 
 ## Hard rules

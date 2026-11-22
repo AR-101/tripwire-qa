@@ -40,6 +40,7 @@ const AGENTS = {
   "security-hygiene": { tier: "cheap" },
   reviewer: { tier: "strong" },
   skeptic: { tier: "cheap" },
+  "crowd-user": { tier: "cheap" },
   report: { tier: "cheap", tools: ["Bash", "Read", "Write", "Glob"] },
 };
 
@@ -79,6 +80,14 @@ the target URL and which test account role to use (credentials are in
   \`pnpm -s tripwire board post '<json>'\` (shape in Shared Rules). For long JSON,
   write it to a temp file in the run folder and use \`--file\`. Post observations
   early. To upgrade an observation to a bug, post again with \`"updates": "F-00X"\`.
+- **Crowd users only (tripwire-crowd-user):** you are a simulated user, not a tester, so
+  the board lines here do not apply to you: file nothing. Resize the browser to your
+  persona's viewport first. Keep a list of every page address you land on. When you
+  finish, give up or run out of patience: save one screenshot to
+  \`tripwire-runs/<id>/evidence/<your id>-end.png\`, write your result to a JSON file in
+  the run folder and run \`pnpm -s tripwire crowd record --as <your id> --file <file>\`.
+  Shape: \`{"ended":"done|gave_up|out_of_patience","text":"your claim or reason","urls":["..."],"steps":12,"evidence":["evidence/<your id>-end.png"]}\`.
+  Then reply with one line.
 - **Challenge round:** a serious bug only counts once it survives an attack. Read a
   challenge with \`pnpm -s tripwire board challenge F-00X\`. The Skeptic attacks with
   \`pnpm -s tripwire board attack --as skeptic-N --file attack.json\`; a Defender answers

@@ -489,6 +489,144 @@ async function main() {
       }
       return badSub("cards", sub, ["deal", "list"]);
     }
+    case "crowd": {
+      const core = await import("@tripwire/core");
+      if (sub === "compare") {
+        // tripwire crowd compare <base run> <head run>: who made it before and not now.
+        const p = parseArgs(rest, { bool: ["json"] }, "crowd compare");
+        if (p.pos.length !== 2) throw new UsageError("tripwire crowd compare <base run> <head run>");
+        const [a, b] = p.pos.map((x) => runFolder(root, x));
+        const ra = core.readCrowd(a), rb = core.readCrowd(b);
+        if (!ra || !rb) throw new Error(`${!ra ? p.pos[0] : p.pos[1]} is not a crowd run (no crowd.json).`);
+        const c = core.compareCrowds(ra, rb, rel(root, a));
+        if (p.bool.json) return out(c);
+        return out([
+          `Base ${c.base.reached} of ${c.base.users} reached the goal, head ${c.head.reached} of ${c.head.users} (${c.delta > 0 ? "+" : ""}${c.delta}).`,
+          ...(c.lost.length ? [`Made it before, not now: ${c.lost.join(", ")}`] : []),
+          ...(c.gained.length ? [`Make it now, did not before: ${c.gained.join(", ")}`] : []),
+          ...c.byPersona.filter((x) => x.delta).map((x) => `  ${pad(x.persona, 22)} ${x.base} -> ${x.head}`),
+          ...(c.warning ? [c.warning] : []),
+        ].join("\n"));
+      }
+      if (sub === "new" || sub === "record" || sub === "finish") {
+        // Claude Code mode: the session runs the crowd with sub-agents, Tripwire deals the personas and does the counting.
+        const planFile = (dir: string) => join(dir, "crowd-plan.json");
+        if (sub === "new") {
+          const p = parseArgs(rest, { value: ["users", "goal", "seed", "target"] }, "crowd new");
+          const users = numberOpt(p, "users", { min: 2, max: 50, int: true }) ?? cfg.crowd?.users ?? 5;
+          const seed: number | string = p.val.seed === undefined ? core.freshSeed() : /^\d+$/.test(p.val.seed) ? Number(p.val.seed) : p.val.seed;
+          const goal = core.resolveGoal(cfg, p.val.goal);
+          const target = p.val.target ?? cfg.targets[0].url;
+          const r = checkUrl(target, cfg);
+          if (!r.allowed) throw new Error(`BLOCKED: ${r.reason}`);
+          const runPath = newRun(root, { project: cfg.name, kind: "crowd", target, env: r.target?.env, challenge: "off" });
+          const dir = currentRun(root);
+          const cards = core.deal(users, seed, core.loadCatalogue(root));
+          const plan = { goal, seed, target, start: new URL(goal.start ?? "/", target).href, users: cards.map((c, i) => ({ id: `user-${i + 1}`, persona: c.persona.name, patience: c.persona.patience ?? 25, profile: c.persona.profile })) };
+          writeFileSync(planFile(dir), JSON.stringify(plan, null, 2));
+          return out({
+            run: runPath, goal: goal.name, start: plan.start, seed,
+            users: cards.map((c, i) => ({ id: `user-${i + 1}`, persona: c.persona.name, patience: c.persona.patience ?? 25, viewport: c.persona.profile.viewport ?? "1440x900", keyboardOnly: !!c.persona.profile.keyboardOnly, who: c.persona.how })),
+            next: "Spawn one tripwire-crowd-user sub-agent per user (several at once). Give each its id, persona text, patience, viewport, the goal and the start URL. Each ends by running `tripwire crowd record`. Then run `tripwire crowd finish`.",
+          });
+        }
+        const dir = currentRun(root);
+        if (!existsSync(planFile(dir))) throw new Error("The current run is not a crowd run. Start one with `tripwire crowd new`.");
+        const plan = JSON.parse(readFileSync(planFile(dir), "utf8")) as { goal: import("@tripwire/core").CrowdGoalT; seed: number | string; target: string; start: string; users: { id: string; persona: string; patience: number; profile: Record<string, unknown> }[] };
+        if (sub === "record") {
+          const p = parseArgs(rest, { value: ["as", "file"] }, "crowd record");
+          const raw = p.val.file ? readFileSync(p.val.file, "utf8") : p.pos.join(" ");
+          const who = plan.users.find((u) => u.id === p.val.as);
+          if (!who) throw new UsageError(`tripwire crowd record --as <user id> '<json>'. Users in this crowd: ${plan.users.map((u) => u.id).join(", ")}.`);
+          const i = z.object({
+            ended: z.enum(["done", "gave_up", "out_of_patience"]),
+            text: z.string().min(8).describe("the claim, or why the user gave up"),
+            urls: z.array(z.string()).min(1).describe("every page address the user was on, in order"),
+            steps: z.number().int().min(0),
+            evidence: z.array(z.string()).default([]),
+          }).parse(JSON.parse(raw || "{}"));
+          const missing = i.evidence.find((e) => !existsSync(join(dir, e)));
+          if (missing) throw new Error(`Evidence file not found: ${missing}. Save the screenshot under the run's evidence/ folder first.`);
+          for (const u of i.urls) { const ok = checkUrl(u, cfg); if (!ok.allowed) throw new Error(`BLOCKED: ${ok.reason}`); }
+          mkdirSync(join(dir, "crowd"), { recursive: true });
+          writeFileSync(join(dir, "crowd", `${who.id}.json`), JSON.stringify(i, null, 2));
+          return out(`recorded ${who.id} (${who.persona}): ${i.ended}`);
+        }
+        parseArgs(rest, NO_OPTS, "crowd finish");
+        const users = plan.users.map((u) => {
+          const f = join(dir, "crowd", `${u.id}.json`);
+          const rec = existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) as { ended: "done" | "gave_up" | "out_of_patience"; text: string; urls: string[]; steps: number; evidence: string[] } : undefined;
+          // Milestones by address are checked here against the pages the user reported. Text milestones cannot be checked in this mode.
+          const seen = rec ? plan.goal.milestones.filter((m) => m.url && !m.text && rec.urls.some((x) => core.milestoneHit(m, x, ""))).map((m) => m.name) : [];
+          const { outcome, verified } = rec
+            ? core.outcomeOf({ said: rec.ended === "out_of_patience" ? undefined : rec.ended, status: rec.ended === "out_of_patience" ? "out_of_steps" : "done", goal: plan.goal, milestones: seen })
+            : { outcome: "error" as const, verified: false };
+          const prof = u.profile as { viewport?: string; touch?: boolean; keyboardOnly?: boolean };
+          return {
+            id: u.id, persona: u.persona, device: [prof.viewport ?? "1440x900", prof.keyboardOnly && "keyboard only"].filter(Boolean).join(", "),
+            outcome, verified, steps: rec?.steps ?? 0, patience: u.patience, where: core.placeOf(rec?.urls.at(-1) ?? plan.start), milestones: seen,
+            ...(rec ? { said: rec.text } : { said: "No record: this user's sub-agent never reported back." }), evidence: rec?.evidence ?? [], costUsd: 0,
+          } satisfies import("@tripwire/core").CrowdUser;
+        });
+        const result = core.summarize(plan.goal, plan.seed, plan.target, users);
+        core.writeCrowd(dir, result);
+        for (const s of result.stuckAt.filter((x) => x.users.length >= 3)) {
+          postFinding(dir, {
+            agent: "crowd", type: "needs_review", title: `${s.users.length} of ${users.length} crowd users stopped at ${s.where}`.slice(0, 140), page: s.where,
+            expected: `Users can get past this page on the way to "${plan.goal.name}".`,
+            actual: `Users ${s.users.join(", ")} did not reach the goal and ended on this page. In their own words: ${users.filter((u) => s.users.includes(u.id)).map((u) => `${u.id} (${u.persona}): ${u.said}`).join(" | ").slice(0, 900)}`,
+            evidence: s.evidence.map((path) => ({ kind: "screenshot", path, caption: "Where a crowd user stopped" })),
+          });
+        }
+        const meta = JSON.parse(readFileSync(join(dir, "run.json"), "utf8"));
+        writeFileSync(join(dir, "run.json"), JSON.stringify({ ...meta, status: "finished", endedAt: new Date().toISOString(), verdict: core.crowdLine(result), crowd: { users: users.length, seed: plan.seed, goal: plan.goal.name, counts: result.counts } }, null, 2));
+        writeFileSync(join(dir, "report.md"), `# ${cfg.name}: crowd report\n\n**${core.crowdLine(result)}** (goal: ${plan.goal.name}, seed ${plan.seed}).\n`);
+        const built = await core.buildReport(dir, { clips: false, pdf: true });
+        return out({ run: rel(root, dir), result: core.crowdLine(result), counts: result.counts, funnel: result.funnel, stuckAt: result.stuckAt.map((s) => ({ where: s.where, users: s.users })), report: rel(root, built.html || join(dir, "report.html")), note: plan.goal.milestones.some((m) => m.text) ? "Text milestones are not checked in Claude Code mode; address milestones are, against the pages each user reported." : undefined });
+      }
+      const p = parseArgs(all, { bool: ["json", "allow-unpriced", "dry-run"], value: ["users", "goal", "seed", "target", "base-url", "budget", "concurrency"] }, "crowd");
+      if (p.pos.length) throw new UsageError(`tripwire crowd takes options only (got "${p.pos[0]}"). Did you mean \`tripwire crowd compare\`?`);
+      const json = !!p.bool.json;
+      const users = numberOpt(p, "users", { min: 2, max: 50, int: true }) ?? cfg.crowd?.users ?? 8;
+      const seed: number | string = p.val.seed === undefined ? core.freshSeed() : /^\d+$/.test(p.val.seed) ? Number(p.val.seed) : p.val.seed;
+      const goal = core.resolveGoal(cfg, p.val.goal);
+      const target = p.val.target ?? cfg.targets[0].url;
+      const sides = [...(p.val["base-url"] ? [{ name: "base", url: p.val["base-url"] }] : []), { name: p.val["base-url"] ? "head" : "crowd", url: target }];
+      for (const s of sides) { const r = checkUrl(s.url, cfg); if (!r.allowed) throw new Error(`BLOCKED: ${r.reason}`); }
+      const models = core.resolveModels(cfg);
+      const cat = core.loadCatalogue(root);
+      const cards = core.deal(users, seed, cat);
+      const est = core.estimate(cards.map((c) => ({ agents: sides.length, callsPerAgent: Math.round((c.persona.patience ?? 25) * 0.8), provider: models.cheap.provider, model: models.cheap.model, inputTokensPerCall: 14_000 })));
+      const say2 = (m: string) => (json ? process.stderr : process.stdout).write(`${m}\n`);
+      say2(`Crowd: ${users} users${sides.length > 1 ? " on each of base and head" : ""}, goal "${goal.name}"${goal.milestones.length ? ` (${goal.milestones.length} milestones)` : " (no milestones: reached = the user's own claim)"}, seed ${seed}, model ${models.cheap.provider}:${models.cheap.model}.`);
+      say2(`Estimate: ${core.estimateLine(est)}`);
+      if (p.bool["dry-run"]) return out(json ? { users, seed, goal, personas: cards.map((c) => c.persona.name), estimate: est } : cards.map((c, i) => `  user-${i + 1}  ${c.persona.name}`).join("\n"));
+      await ensureModels({ ...models, lead: models.cheap, strong: models.cheap, reviewer: models.cheap });
+      const results: { name: string; dir: string; crowd: import("@tripwire/core").CrowdResult; report: string }[] = [];
+      for (const s of sides) {
+        const team = new core.Team({
+          root, cfg, target: s.url, kind: "crowd", models, meta: sides.length > 1 ? { crowdSide: s.name } : {},
+          budgetUsd: numberOpt(p, "budget", { min: 0.01 }), concurrency: numberOpt(p, "concurrency", { min: 1, max: 16, int: true }),
+          onEvent: (e) => { if (e.type === "crowd.user") say2(`  ${pad(e.agentId, 8)} ${pad(e.persona, 22)} ${pad(core.outcomeLabel(e.outcome as import("@tripwire/core").CrowdOutcome), 18)} ${e.where}`); },
+        });
+        say2(`${s.name === "crowd" ? "Run" : `${s.name[0].toUpperCase()}${s.name.slice(1)} build`}: ${rel(root, team.run.dir)} (${s.url})`);
+        const stop = (sig: string) => { say2(`${sig}: stopping every user and browser`); void team.run.kill.kill(`stopped from the terminal (${sig})`); };
+        process.once("SIGINT", stop); process.once("SIGTERM", stop);
+        try { const r = await team.startCrowd({ users, goal: goal.name, seed, allowUnpriced: !!p.bool["allow-unpriced"] }); results.push({ name: s.name, dir: r.dir, crowd: r.crowd, report: r.report }); }
+        finally { process.off("SIGINT", stop); process.off("SIGTERM", stop); }
+        say2(`  ${core.crowdLine(results.at(-1)!.crowd)}`);
+      }
+      const head = results.at(-1)!;
+      let comparison: import("@tripwire/core").CrowdComparison | undefined;
+      if (results.length === 2) {
+        comparison = core.compareCrowds(results[0].crowd, head.crowd, rel(root, results[0].dir));
+        core.writeCrowd(head.dir, { ...head.crowd, comparison });
+        await core.buildReport(head.dir, { clips: false, pdf: existsSync(join(head.dir, "report.pdf")) });
+        say2(`Base ${comparison.base.reached} of ${comparison.base.users}, head ${comparison.head.reached} of ${comparison.head.users} (${comparison.delta > 0 ? "+" : ""}${comparison.delta}).${comparison.lost.length ? ` Lost: ${comparison.lost.join(", ")}.` : ""}${comparison.warning ? ` ${comparison.warning}` : ""}`);
+      }
+      if (json) return out({ run: rel(root, head.dir), seed, goal: goal.name, counts: head.crowd.counts, funnel: head.crowd.funnel, stuckAt: head.crowd.stuckAt.map((s) => ({ where: s.where, users: s.users.length })), ...(comparison ? { comparison } : {}), report: rel(root, head.report) });
+      return out(rel(root, head.report));
+    }
     case "collect": parseArgs(all, NO_OPTS, "collect"); return out(collect(root, currentRun(root)));
     case "pr": {
       const { prCommand } = await import("./pr.ts");

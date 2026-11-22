@@ -52,11 +52,18 @@ export function agentContext(run: RunHandle, agentId: string): ToolContext {
   };
 }
 
+/** The playbooks that ship with Tripwire (the repo's playbooks/ folder). */
+export const BUNDLED_PLAYBOOKS = join(import.meta.dirname, "..", "..", "..", "playbooks");
+
 /** shared rules + tool guide + bug format + the agent's playbook, in a stable order so it caches. */
 export function buildSystem(root: string, playbook: string, extra = "") {
+  // A project's own playbooks/ wins. A project without one (made with `tripwire init`) uses the playbooks Tripwire ships with.
   const read = (n: string) => {
-    const f = join(root, "playbooks", `${n}.md`);
-    return existsSync(f) ? readFileSync(f, "utf8") : "";
+    for (const dir of [join(root, "playbooks"), BUNDLED_PLAYBOOKS]) {
+      const f = join(dir, `${n}.md`);
+      if (existsSync(f)) return readFileSync(f, "utf8");
+    }
+    return "";
   };
   const custom = join(root, "playbooks", "custom", `${playbook}.md`);
   const own = existsSync(custom) ? readFileSync(custom, "utf8") : read(playbook);
