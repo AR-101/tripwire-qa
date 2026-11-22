@@ -3,6 +3,7 @@
 // never a run that quietly ignored what was asked.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { z } from "zod";
 import { findRoot, loadConfig, checkUrl } from "./config.ts";
 import { newRun, currentRun, postFinding, boardState, collect } from "./run.ts";
 import { a11y, http, crawl, layout } from "./tools.ts";
@@ -267,6 +268,7 @@ async function appRun(root: string, cfg: import("@tripwire/core").TripwireConfig
   const json = !!p.bool.json;
   const kind = choiceOpt(p, "kind", ["full", "smoke"] as const, "full")!;
   const failOn = choiceOpt(p, "fail-on", ["not-ready", "risks", "never"] as const, "not-ready")!;
+  const challenge = choiceOpt(p, "challenge", ["serious", "all", "off"] as const, undefined);
   const target = p.val.target ?? cfg.targets[0].url;
   const r = checkUrl(target, cfg);
   if (!r.allowed) throw new Error(`BLOCKED: ${r.reason}`);
@@ -276,7 +278,7 @@ async function appRun(root: string, cfg: import("@tripwire/core").TripwireConfig
   const clock = () => { const s = Math.round((Date.now() - t0) / 1000); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
   const line = (who: string, msg: string) => (json ? process.stderr : process.stdout).write(`${clock()}  ${who.padEnd(24)} ${msg}\n`);
   const team = new core.Team({
-    root, cfg, target, kind,
+    root, cfg, target, kind, challenge,
     budgetUsd: numberOpt(p, "budget", { min: 0.01 }), concurrency: numberOpt(p, "concurrency", { min: 1, max: 16, int: true }),
     maxAgents: numberOpt(p, "max-agents", { min: 1, max: 200, int: true }), models,
     onEvent: (e) => {
@@ -289,6 +291,9 @@ async function appRun(root: string, cfg: import("@tripwire/core").TripwireConfig
       else if (e.type === "agent.request") line(who, `asks the Lead for: ${e.need}`);
       else if (e.type === "agent.define") line("lead", `defined custom agent ${e.agentType}`);
       else if (e.type === "model.fallback") line(String(e.agentType), `switched model ${e.from} -> ${e.to}`);
+      else if (e.type === "challenge.started") line("run", `challenge round: ${(e.findings as string[]).join(", ")} must survive a Skeptic before ${(e.findings as string[]).length === 1 ? "it counts" : "they count"}`);
+      else if (e.type === "challenge.finished") line("run", `challenge round done: ${(e.survived as string[]).length} survived, ${(e.failed as string[]).length} thrown out${(e.notChallenged as string[]).length ? `, ${(e.notChallenged as string[]).length} never challenged` : ""}`);
+      else if (e.type === "challenge.warning") line("run", String(e.message));
       else if (e.type === "compile") line("run", `compiling report (verdict ${e.verdict}, ${e.confirmed} confirmed bugs)`);
     },
   });
@@ -357,7 +362,7 @@ async function main() {
     case "run":
     case "start": {
       if (cmd === "start" || sub === undefined || sub.startsWith("--")) {
-        return appRun(root, cfg, parseArgs(all, { bool: ["json"], value: ["kind", "budget", "concurrency", "target", "max-agents", "fail-on"] }, cmd));
+        return appRun(root, cfg, parseArgs(all, { bool: ["json"], value: ["kind", "budget", "concurrency", "target", "max-agents", "fail-on", "challenge"] }, cmd));
       }
       if (sub === "new") {
         const p = parseArgs(rest, { value: ["kind", "target"] }, "run new");
@@ -365,7 +370,8 @@ async function main() {
         const target = p.val.target ?? cfg.targets[0].url;
         const r = checkUrl(target, cfg);
         if (!r.allowed) throw new Error(`BLOCKED: ${r.reason}`);
-        return out(newRun(root, { project: cfg.name, kind, target, env: r.target?.env }));
+        // The challenge round applies in this mode too (pull request runs keep their base-branch check instead).
+        return out(newRun(root, { project: cfg.name, kind, target, env: r.target?.env, challenge: kind === "pr" ? "off" : cfg.challenge ?? "serious" }));
       }
       if (sub === "current") { parseArgs(rest, NO_OPTS, "run current"); return out(currentRun(root)); }
       if (sub === "agent") {
@@ -385,8 +391,12 @@ async function main() {
         const p = parseArgs(rest, { value: ["verdict"] }, "run finish");
         const dir = currentRun(root);
         const meta = JSON.parse(readFileSync(join(dir, "run.json"), "utf8"));
-        writeFileSync(join(dir, "run.json"), JSON.stringify({ ...meta, status: "finished", endedAt: new Date().toISOString(), verdict: p.val.verdict ?? meta.verdict }, null, 2));
-        return out(`finished ${dir}`);
+        // Same rule as App mode: a serious bug that never got its challenge is not confirmed, and the run cannot come out Ready.
+        const core = await import("@tripwire/core");
+        const v = core.verdictAfterChallenge(dir, core.challengePolicy(dir), p.val.verdict ?? meta.verdict);
+        writeFileSync(join(dir, "run.json"), JSON.stringify({ ...meta, status: "finished", endedAt: new Date().toISOString(), verdict: v.verdict, ...(v.notes.length ? { verdictNotes: v.notes } : {}) }, null, 2));
+        if (v.notChallenged.length) return out({ finished: rel(root, dir), verdict: v.verdict, said: p.val.verdict, notes: v.notes, next: `Run the challenge round on ${v.notChallenged.join(", ")} (tripwire-skeptic, then a defender, then tripwire-reviewer), then run this command again.` });
+        return out(v.notes.length ? { finished: rel(root, dir), verdict: v.verdict, notes: v.notes } : `finished ${dir}`);
       }
       return badSub("run", sub, ["new", "current", "agent", "finish"]);
     }
@@ -403,7 +413,48 @@ async function main() {
         const all = boardState(currentRun(root)).filter((e) => !p.val.type || e.type === p.val.type);
         return out(all.map((e) => ({ id: e.id, agent: e.agent, type: e.type, severity: e.severity, title: e.title, page: e.page, duplicateOf: e.duplicateOf, reviewedBy: e.reviewedBy, onBase: e.onBase })));
       }
-      return badSub("board", sub, ["post", "list"]);
+      if (sub === "challenge") {
+        // tripwire board challenge [F-001 ...]: the claim, the attacks and the answers, plus who still owes what.
+        const p = parseArgs(rest, { bool: ["json"] }, "board challenge");
+        const core = await import("@tripwire/core");
+        const dir = currentRun(root);
+        const policy = core.challengePolicy(dir);
+        const sum = core.challengeSummary(dir, policy);
+        if (p.bool.json || !p.pos.length) {
+          const state = core.challengeState(dir);
+          return out({ policy, ...sum, rounds: [...state.values()].filter((s) => !p.pos.length || p.pos.includes(s.findingId)).map((s) => ({ findingId: s.findingId, phase: s.phase, survived: s.outcome?.survived, score: s.outcome?.total, attacks: s.attacks.map((a) => ({ n: a.n, level: a.level, state: a.state, title: a.title })) })) });
+        }
+        return out(core.challengeBrief(dir, p.pos));
+      }
+      if (sub === "attack" || sub === "defend" || sub === "judge") {
+        const p = parseArgs(rest, { value: ["file", "as"] }, `board ${sub}`);
+        const raw = p.val.file ? readFileSync(p.val.file, "utf8") : p.pos.join(" ");
+        if (!raw.trim() || !p.val.as) throw new UsageError(`tripwire board ${sub} --as <your agent id> '<json>' (or --file f.json). See \`tripwire help board\`.`);
+        const core = await import("@tripwire/core");
+        const dir = currentRun(root);
+        const j = JSON.parse(raw);
+        const by = p.val.as;
+        if (sub === "attack") {
+          if (!/^skeptic(-\d+)?$/.test(by)) throw new Error("only a Skeptic attacks findings (--as skeptic-1).");
+          const i = z.object({ findingId: z.string(), attacks: z.array(core.AttackInput).max(core.MAX_ATTACKS).default([]), none: z.string().min(15).optional() }).parse(j);
+          const s = core.attackFinding(dir, by, i.findingId, i.attacks, i.none);
+          return out({ findingId: i.findingId, attacks: s.attacks.map((a) => `${a.n}. [${a.level}] ${a.title}`) });
+        }
+        if (sub === "defend") {
+          if (/^(skeptic|reviewer)(-\d+)?$/.test(by)) throw new Error("the Skeptic attacks and the Reviewer judges. Neither defends.");
+          const i = z.object({ findingId: z.string(), answers: z.array(core.AnswerInput).min(1) }).parse(j);
+          const s = core.defendFinding(dir, by, i.findingId, i.answers);
+          return out({ findingId: i.findingId, attacks: s.attacks.map((a) => `${a.n}. [${a.level}] ${a.state}`) });
+        }
+        if (!/^reviewer(-\d+)?$/.test(by)) throw new Error("only a Reviewer judges a challenge (--as reviewer-1).");
+        const i = z.object({
+          findingId: z.string(), reproduced: z.boolean(), freshEvidence: z.array(z.string()).default([]),
+          scores: z.record(z.string(), z.number().min(0).max(10)), rulings: z.array(core.RulingInput).default([]),
+          severity: z.enum(["Critical", "High", "Medium", "Low"]).optional(), reason: z.string().min(15),
+        }).parse(j);
+        return out(core.judgeFinding(dir, by, i.findingId, i));
+      }
+      return badSub("board", sub, ["post", "list", "challenge", "attack", "defend", "judge"]);
     }
     case "collect": parseArgs(all, NO_OPTS, "collect"); return out(collect(root, currentRun(root)));
     case "pr": {

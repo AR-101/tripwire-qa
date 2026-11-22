@@ -9,7 +9,7 @@ export * from "./llm/index.ts";
 export * from "./runner.ts";
 export * from "./team.ts";
 export { renderReport, reportHtml, md, type ReportOptions } from "./report.ts";
-export { agentName, collectBugs, writeBugFiles, harvestBugFiles, renderBugFile, saveFixGuides, readFixGuides, parseGuideText, guideFor, listTraces, readFeedback, writeFeedback, FEEDBACK_FILE, FOOTER as BUG_FILE_FOOTER, type BoardFinding, type BugContext, type FixGuide, type Feedback } from "./bugfile.ts";
+export { agentName, collectBugs, challengePolicy, writeBugFiles, harvestBugFiles, renderBugFile, saveFixGuides, readFixGuides, parseGuideText, guideFor, listTraces, readFeedback, writeFeedback, FEEDBACK_FILE, FOOTER as BUG_FILE_FOOTER, type BoardFinding, type BugContext, type FixGuide, type Feedback } from "./bugfile.ts";
 export { makeClips, readClips, clipWindow, chooseSession, CLIP, type Clip, type ClipResult } from "./clips.ts";
 export { findFfmpeg } from "./media.ts";
 export { exportPdf, relativizePdfLinks, countPages, REL_BASE } from "./pdf.ts";

@@ -33,7 +33,7 @@ Tickets and chat
 
 Claude Code mode (run folders)
   run new | current | agent | finish
-  board post | list        the findings board
+  board post | list        the findings board (and the challenge round: attack, defend, judge)
   collect                  move Playwright MCP screenshots and videos into the run
   guard [URL]              the allowlist check the hooks call
 
@@ -46,7 +46,7 @@ ${EXIT_CODES}
 `;
 
 const RUN = `tripwire run [--kind full|smoke] [--budget 5] [--concurrency 4] [--target URL] [--max-agents 25]
-             [--fail-on not-ready|risks|never] [--json]
+             [--fail-on not-ready|risks|never] [--challenge serious|all|off] [--json]
   App mode: the whole team tests the target. Keys come from .env. Ctrl+C stops every agent and browser.
   (tripwire start is the same command.)
   --kind        full (default) or smoke
@@ -55,6 +55,8 @@ const RUN = `tripwire run [--kind full|smoke] [--budget 5] [--concurrency 4] [--
   --fail-on     not-ready (default): exit 1 on Not ready or Incomplete
                 risks: also exit 1 on Ready with risks
                 never: exit 0 whatever the verdict (errors still exit 1)
+  --challenge   which bugs must survive the challenge round (a Skeptic attacks, a Defender answers,
+                a Reviewer judges) before they count: serious (default, Critical and High), all, or off
   --json        progress goes to stderr; stdout gets one JSON result (verdict, bugs, cost, report)
   After the run, MCP servers with notify.onFinish get the summary.
 
@@ -119,7 +121,19 @@ const NOTIFY = `tripwire notify [runId] --to mcp:NAME [--json]
   server's notify tool. Uses the active run when no run is given.`;
 
 const BOARD = `tripwire board post '<json>' | --file f.json    post or update a finding (validated; no evidence → needs_review)
-tripwire board list [--type bug|observation|needs_review]   the board's latest state`;
+tripwire board list [--type bug|observation|needs_review]   the board's latest state
+
+The challenge round (a serious bug only counts once it survives this)
+tripwire board challenge [F-001 ...] [--json]   the claim, the attacks and the answers; with no ids, who still owes what
+tripwire board attack --as skeptic-1 '<json>'   {"findingId","attacks":[{"level":"FATAL|MAJOR|MINOR","title","problem"}]}
+                                                or {"findingId","none":"what you checked"} when nothing is wrong
+tripwire board defend --as <agent id> '<json>'  {"findingId","answers":[{"n":1,"decision":"concede|rebut","answer","evidence":["evidence/x.png"]}]}
+                                                a rebuttal needs fresh evidence
+tripwire board judge --as reviewer-1 '<json>'   {"findingId","reproduced":true,"freshEvidence":[...],"reason",
+                                                 "scores":{"reproduced":0-10,"evidence":0-10,"impact":0-10,"steps":0-10},
+                                                 "rulings":[{"n":1,"state":"rebutted|standing"}]}
+                                                Tripwire's rules decide the outcome from the scores.
+Each takes --file f.json instead of inline JSON.`;
 
 const TOOLS = `Tools (all check the allowlist in tripwire.config.ts; output goes to the active run when there is one)
   a11y URL [--viewport 375x812] [--do "fill:Email=x;click:Log in"] [--label name]

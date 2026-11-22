@@ -74,8 +74,14 @@ Every run starts with the Lead. Triggers:
    - No evidence: downgrade to `needs_review`.
    - Same page + element + error as another: merge, keep the best evidence,
      set `duplicateOfId`.
-   - Every High and Critical goes to `reviewer`, on a different provider than
-     the finder when possible. Accept its confirm or downgrade.
+   - Every High and Critical goes through the **challenge round**: a Skeptic
+     attacks it, a Defender answers with fresh evidence, a Reviewer re-runs it
+     and judges. In App mode Tripwire runs the round itself after you compile,
+     so do not spawn reviewers for those bugs. In Claude Code mode you run it
+     (the `tripwire-run` skill has the steps). Only a bug that survives counts
+     as confirmed; one that does not goes to `needs_review`. When the project
+     sets `challenge: "off"`, send every High and Critical to `reviewer`
+     instead, on a different provider than the finder when possible.
    - Check severity and priority against the shared guide. Fix mismatches.
 10. **Verdict.**
     - Full runs: `Ready` (no open Critical/High, coverage of critical flows

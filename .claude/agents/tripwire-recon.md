@@ -43,6 +43,13 @@ the target URL and which test account role to use (credentials are in
   `pnpm -s tripwire board post '<json>'` (shape in Shared Rules). For long JSON,
   write it to a temp file in the run folder and use `--file`. Post observations
   early. To upgrade an observation to a bug, post again with `"updates": "F-00X"`.
+- **Challenge round:** a serious bug only counts once it survives an attack. Read a
+  challenge with `pnpm -s tripwire board challenge F-00X`. The Skeptic attacks with
+  `pnpm -s tripwire board attack --as skeptic-N --file attack.json`; a Defender answers
+  with `board defend --as <its id> --file answers.json` (a rebuttal needs fresh
+  evidence); the Reviewer judges with `board judge --as reviewer-N --file verdict.json`.
+  `pnpm -s tripwire help board` shows each JSON shape. In this mode these commands
+  stand in for findings.attack, findings.defend and findings.judge.
 - **Bug files:** Tripwire renders `tripwire-runs/<id>/bugs/<finding id>.md` from the board
   when `pnpm -s tripwire report` runs, so nobody writes a whole bug file. Testers and the
   Reviewer put fix hints in the finding's `fixHint`. The Report agent writes each confirmed

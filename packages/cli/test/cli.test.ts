@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -106,4 +106,41 @@ test("doctor: reports each check with a fix, as JSON too, and never needs a key"
   const run = spawnSync(process.execPath, [CLI, "run", "--kind", "smoke"], { cwd: dir, env, encoding: "utf8" });
   assert.equal(run.status, 1);
   assert.match(run.stderr, /The run was not started/);
+});
+
+test("Claude Code mode: a High bug cannot finish a run as Ready until it survives the challenge round", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tw-cc-challenge-"));
+  tw(["init", "--target", "http://127.0.0.1:9"], dir);
+  const run = tw(["run", "new", "--kind", "smoke"], dir).out.trim();
+  assert.match(run, /tripwire-runs/);
+  const runDir = resolve(dir, run.replace(/^.*(tripwire-runs[\\/][^\s"]+).*$/s, "$1"));
+  assert.equal(JSON.parse(readFileSync(join(runDir, "run.json"), "utf8")).challenge, "serious");
+  mkdirSync(join(runDir, "evidence"), { recursive: true });
+  for (const f of ["first.png", "rebut.png", "fresh.png"]) writeFileSync(join(runDir, "evidence", f), "png");
+  const json = (o: unknown) => { const f = join(dir, `in-${Math.random().toString(36).slice(2)}.json`); writeFileSync(f, JSON.stringify(o)); return ["--file", f]; };
+  const posted = tw(["board", "post", ...json({ agent: "smoke-1", type: "bug", title: "Pay button makes two bookings", page: "/pay", severity: "High", priority: "P1", stepsToReproduce: ["Open /pay", "Press Pay twice"], expected: "one booking", actual: "two bookings", evidence: [{ kind: "screenshot", path: "evidence/first.png" }] })], dir);
+  assert.match(posted.out, /F-001/);
+
+  // The Lead says Ready with risks, but the bug still owes its challenge.
+  const early = JSON.parse(tw(["run", "finish", "--verdict", "Ready with risks"], dir).out);
+  assert.equal(early.verdict, "Incomplete");
+  assert.match(early.next, /challenge round on F-001/);
+  assert.match(early.notes.join(" "), /never challenged/);
+
+  assert.equal(tw(["board", "attack", "--as", "smoke-2", ...json({ findingId: "F-001", none: "nothing wrong here at all" })], dir).code, 1, "only a Skeptic attacks");
+  assert.equal(tw(["board", "attack", "--as", "skeptic-1", ...json({ findingId: "F-001", attacks: [{ level: "FATAL", title: "It is one booking shown twice", problem: "Compare the two booking ids on the bookings page." }] })], dir).code, 0);
+  const bad = tw(["board", "defend", "--as", "smoke-2", ...json({ findingId: "F-001", answers: [{ n: 1, decision: "rebut", answer: "They are different bookings." }] })], dir);
+  assert.equal(bad.code, 1);
+  assert.match(bad.err, /needs fresh evidence/);
+  assert.equal(tw(["board", "defend", "--as", "smoke-2", ...json({ findingId: "F-001", answers: [{ n: 1, decision: "rebut", answer: "Bookings 1021 and 1022 have different ids.", evidence: ["evidence/rebut.png"] }] })], dir).code, 0);
+  assert.match(tw(["board", "challenge", "F-001"], dir).out, /\[FATAL\] It is one booking shown twice[\s\S]*Answer \(rebutted\)/);
+  const judged = JSON.parse(tw(["board", "judge", "--as", "reviewer-1", ...json({ findingId: "F-001", reproduced: true, freshEvidence: ["evidence/fresh.png"], scores: { reproduced: 9, evidence: 8, impact: 8, steps: 7 }, rulings: [{ n: 1, state: "rebutted" }], reason: "Two bookings with different ids, both charged." })], dir).out);
+  assert.equal(judged.survived, true);
+
+  const done = tw(["run", "finish", "--verdict", "Ready with risks"], dir);
+  assert.equal(done.code, 0);
+  assert.equal(JSON.parse(readFileSync(join(runDir, "run.json"), "utf8")).verdict, "Ready with risks");
+  const state = JSON.parse(tw(["board", "challenge", "--json"], dir).out);
+  assert.deepEqual(state.survived, ["F-001"]);
+  assert.deepEqual(state.notChallenged, []);
 });

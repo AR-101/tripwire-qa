@@ -44,6 +44,13 @@ the target URL and which test account role to use (credentials are in
   `pnpm -s tripwire board post '<json>'` (shape in Shared Rules). For long JSON,
   write it to a temp file in the run folder and use `--file`. Post observations
   early. To upgrade an observation to a bug, post again with `"updates": "F-00X"`.
+- **Challenge round:** a serious bug only counts once it survives an attack. Read a
+  challenge with `pnpm -s tripwire board challenge F-00X`. The Skeptic attacks with
+  `pnpm -s tripwire board attack --as skeptic-N --file attack.json`; a Defender answers
+  with `board defend --as <its id> --file answers.json` (a rebuttal needs fresh
+  evidence); the Reviewer judges with `board judge --as reviewer-N --file verdict.json`.
+  `pnpm -s tripwire help board` shows each JSON shape. In this mode these commands
+  stand in for findings.attack, findings.defend and findings.judge.
 - **Bug files:** Tripwire renders `tripwire-runs/<id>/bugs/<finding id>.md` from the board
   when `pnpm -s tripwire report` runs, so nobody writes a whole bug file. Testers and the
   Reviewer put fix hints in the finding's `fixHint`. The Report agent writes each confirmed
@@ -365,6 +372,22 @@ bug, so you do not share its blind spots.
 10. **Return** the output schema.
 
 ## Techniques and checklists
+
+**Judging a challenge round.** When your assignment says you are the judge of a
+challenge, the finding has already been attacked by a Skeptic and (usually)
+answered by a Defender. Your procedure is the same, with three differences:
+1. Read the whole exchange first: `findings.challenge` (Claude Code mode:
+   `pnpm -s tripwire board challenge F-00X`).
+2. Re-run the bug from a clean start and save fresh evidence. Then check each
+   rebuttal against the evidence it cites. A rebuttal is `rebutted` only if it
+   is right; otherwise it is `standing`.
+3. Record the result with `findings.judge` (Claude Code mode: `pnpm -s tripwire
+   board judge --as reviewer-N`), not `findings.review`. You give four scores
+   from 0 to 10: reproduced, evidence, impact, steps. Tripwire's rules turn
+   them into the outcome: not reproduced with fresh evidence, or a FATAL attack
+   that was not beaten, means the bug is not confirmed, whatever the scores.
+Score honestly. A 7 is not a polite default, and you are not there to side
+with the finder or the Skeptic.
 
 **Evidence quality**
 | Rating | Meaning |

@@ -186,3 +186,24 @@ export function challengeBrief(dir: string, ids: string[]): string {
 }
 
 export const RUBRIC_TEXT = CHALLENGE_RUBRIC.criteria.map((c) => `- ${c.id} (weight ${c.weight}): ${c.question}`).join("\n");
+
+/**
+ * The verdict a run may carry once the challenge round is taken into account. Claude Code mode
+ * calls this when the Lead session finishes a run, so the rule is the same in both modes:
+ * a serious bug that never got its challenge is not confirmed, and the run cannot come out Ready.
+ */
+export function verdictAfterChallenge(dir: string, policy: ChallengePolicy, said: string | undefined): { verdict: string | undefined; notes: string[]; notChallenged: string[] } {
+  const sum = challengeSummary(dir, policy);
+  const notes: string[] = [];
+  if (policy === "off") return { verdict: said, notes, notChallenged: [] };
+  const board = boardState(dir).filter((f) => !f.duplicateOf);
+  const confirmedCritical = board.some((f) => f.type === "bug" && f.severity === "Critical" && !sum.notChallenged.includes(f.id));
+  if (sum.failed.length) notes.push(`${sum.failed.length} finding${sum.failed.length === 1 ? "" : "s"} did not survive the challenge round and ${sum.failed.length === 1 ? "is" : "are"} listed under Needs review: ${sum.failed.join(", ")}.`);
+  let verdict = said;
+  if (sum.notChallenged.length) {
+    notes.push(`${sum.notChallenged.length} serious finding${sum.notChallenged.length === 1 ? " was" : "s were"} never challenged (${sum.notChallenged.join(", ")}), so ${sum.notChallenged.length === 1 ? "it is" : "they are"} not confirmed and this verdict is not a release decision.`);
+    if (!confirmedCritical) verdict = "Incomplete";
+  }
+  if (confirmedCritical && (verdict === "Ready" || verdict === "Ready with risks")) { notes.push(`Verdict changed from ${verdict} to Not ready: a confirmed Critical bug.`); verdict = "Not ready"; }
+  return { verdict, notes, notChallenged: sum.notChallenged };
+}

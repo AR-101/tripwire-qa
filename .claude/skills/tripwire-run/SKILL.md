@@ -54,13 +54,32 @@ Order:
    `playbooks/custom/<name>.md` (standard sections) and spawn the closest
    `tripwire-*` agent with: "Follow this custom playbook instead of your own:"
    plus the playbook text.
-6. **Review.** Every High or Critical bug goes to `tripwire-reviewer` (several in
-   one call if many). Apply its confirm, downgrade or reject by posting an update
-   (`"updates": "F-00X"`). Merge duplicates (the board marks `duplicateOf`).
+6. **Challenge round.** A Critical or High bug only counts once it survives this.
+   `pnpm -s tripwire board challenge` lists the ids that still owe one
+   (`notChallenged`). For those, up to four ids per agent:
+   1. Spawn `tripwire-skeptic` with the ids. It attacks each finding with
+      `tripwire board attack --as skeptic-N`.
+   2. Spawn a **defender**: a fresh agent of the finder's type (for example
+      `tripwire-functional`), with: "You are the Defender for F-00X in the
+      challenge round. Read `pnpm -s tripwire board challenge F-00X`, re-run what
+      each attack questions, then answer every attack with `tripwire board defend
+      --as <your id>`: concede, or rebut with fresh evidence. Do not file new
+      findings." Skip this step for a finding the Skeptic found nothing to attack.
+   3. Spawn `tripwire-reviewer` as the judge: "Judge the challenge on F-00X.
+      Re-run it from a clean start, save fresh evidence, then `tripwire board
+      judge --as reviewer-N`." Tripwire's rules decide the outcome from its
+      scores: a bug that does not survive becomes `needs_review`.
+   Never judge, attack or defend yourself. Medium and Low bugs you doubt go to
+   `tripwire-reviewer` for an ordinary review (it posts an update with
+   `"updates": "F-00X"`). Merge duplicates (the board marks `duplicateOf`).
    A bug with no evidence is `needs_review`.
+   If `tripwire.config.ts` sets `challenge: "off"`, skip the round and send every
+   High or Critical bug to `tripwire-reviewer` instead; with `"all"`, every bug
+   goes through the round.
 
-Budget in this mode: at most 14 sub-agent runs per full run, 4 for a smoke run.
-At 85% of that, stop spawning and compile.
+Budget in this mode: at most 14 sub-agent runs per full run, 4 for a smoke run,
+not counting the challenge round's own agents. At 85% of that, stop spawning
+testers and go to the challenge round.
 
 ## 3. Compile
 1. Write `tripwire-runs/<id>/coverage.md` (feature x test type: Passed, Failed,
@@ -68,7 +87,10 @@ At 85% of that, stop spawning and compile.
 2. Decide the verdict with the rules in `playbooks/lead.md`.
 3. Spawn `tripwire-report` with the run folder, verdict, executive summary and
    top risks. It writes `report.md` and a Fix guide per confirmed bug.
-4. Run `pnpm -s tripwire run finish --verdict "<verdict>"`, then
+4. Run `pnpm -s tripwire run finish --verdict "<verdict>"`. If it answers with
+   `next`, a serious bug still owes its challenge: do that round, then run the
+   command again. Tripwire may change the verdict (a bug that was never
+   challenged cannot leave a run Ready); report the verdict it printed. Then
    `pnpm -s tripwire report`: it renders the bug files from the board, trims a
    clip per bug and writes `report.html` and `report.pdf`.
 5. Reply to the user: verdict, counts by severity, a table of bugs (id, severity,

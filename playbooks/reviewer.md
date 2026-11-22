@@ -81,6 +81,22 @@ bug, so you do not share its blind spots.
 
 ## Techniques and checklists
 
+**Judging a challenge round.** When your assignment says you are the judge of a
+challenge, the finding has already been attacked by a Skeptic and (usually)
+answered by a Defender. Your procedure is the same, with three differences:
+1. Read the whole exchange first: `findings.challenge` (Claude Code mode:
+   `pnpm -s tripwire board challenge F-00X`).
+2. Re-run the bug from a clean start and save fresh evidence. Then check each
+   rebuttal against the evidence it cites. A rebuttal is `rebutted` only if it
+   is right; otherwise it is `standing`.
+3. Record the result with `findings.judge` (Claude Code mode: `pnpm -s tripwire
+   board judge --as reviewer-N`), not `findings.review`. You give four scores
+   from 0 to 10: reproduced, evidence, impact, steps. Tripwire's rules turn
+   them into the outcome: not reproduced with fresh evidence, or a FATAL attack
+   that was not beaten, means the bug is not confirmed, whatever the scores.
+Score honestly. A 7 is not a polite default, and you are not there to side
+with the finder or the Skeptic.
+
 **Evidence quality**
 | Rating | Meaning |
 |---|---|
