@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { useReducedMotion } from "@/lib/reduced-motion";
-import { Check, ChevronDown, Cpu, GitBranch, Globe2, Leaf, Play, Wallet } from "lucide-react";
+import { Check, Cpu, GitBranch, Leaf, Play, SlidersHorizontal, Users, Wallet, Zap } from "lucide-react";
 import type { Branches, Project, SavedCase, Settings } from "@/lib/types";
 import { api, useApi } from "@/lib/api";
 import { cn, money, runTitle } from "@/lib/utils";
@@ -90,6 +90,7 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
   const [free, setFree] = React.useState(false);
   const [models, setModels] = React.useState<Partial<Record<Role, string>>>({});
   const [advanced, setAdvanced] = React.useState(false);
+  const [moreKinds, setMoreKinds] = React.useState(false);
   const [concurrency, setConcurrency] = React.useState("");
   const [maxAgents, setMaxAgents] = React.useState("");
   const [notes, setNotes] = React.useState("");
@@ -177,19 +178,28 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
     );
   }
 
-  return (
-    <Page wide>
-      <PageHeader title="New run" description="Point the team at a site, pick how hard to look, and set a budget. You can stop any run from the floor." />
-      {running ? (
-        <Callout tone="warn" className="mb-4" title="A run is already going" action={<Button asChild size="sm" variant="secondary"><Link href={`/runs/${running.id}`}>Watch it</Link></Button>}>
-          {runTitle(running.id)} is still on the floor. One run at a time keeps the browsers (and your budget) sane.
-        </Callout>
-      ) : null}
+  const mainKind = kind === "full" || kind === "smoke";
+  const summary = [
+    browsers.map((b) => BROWSERS.find((x) => x.id === b)!.label).join(", ") || "no browser",
+    `up to ${money(budgetValue)}`,
+    free ? "free local models" : Object.values(models).some(Boolean) ? "your model picks" : "your usual models",
+  ].join(" · ");
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+  return (
+    <Page>
+      <div className="mx-auto max-w-[760px]">
+        <header className="mb-7 text-center">
+          <h1 className="font-display text-[40px] font-semibold leading-[1.05] tracking-tight">What should the team test?</h1>
+          <p className="mt-2 text-[15px] text-muted-foreground">Pick a site, pick how deep, press Start. Everything else is already set.</p>
+        </header>
+        {running ? (
+          <Callout tone="warn" className="mb-4" title="A run is already going" action={<Button asChild size="sm" variant="secondary"><Link href={`/runs/${running.id}`}>Watch it</Link></Button>}>
+            {runTitle(running.id)} is still working. One run at a time keeps the browsers (and your budget) sane.
+          </Callout>
+        ) : null}
+
         <div className="space-y-4">
           <Card className="space-y-4 p-5">
-            <SubHead><span className="inline-flex items-center gap-1.5"><Globe2 className="size-4" /> What to test</span></SubHead>
             <div className="grid gap-4 md:grid-cols-2">
               <Field label="Project">
                 <Select aria-label="Project" value={project?.id ?? ""} onChange={(e) => setPid(e.target.value)}>
@@ -235,32 +245,43 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
             {kind !== "pr" && targetEnv === "production" ? <Callout tone="warn" title="Production target">The team stays read-only here: it looks, it never buys, deletes or exploits.</Callout> : null}
           </Card>
 
-          <Card className="space-y-3 p-5">
-            <SubHead>Run type</SubHead>
-            <Segmented ariaLabel="Run type" value={kind} onChange={setKind} options={[
-              { id: "full", label: "Full run" },
-              { id: "smoke", label: "Smoke run" },
-              { id: "regression", label: "Regression" },
-              { id: "pr", label: "Branch or PR" },
-              { id: "crowd", label: "User crowd" },
-            ]} />
-            <p className="text-[13px] text-muted-foreground">{KIND_COPY[kind]}</p>
+
+          <div className="tw-stagger grid gap-3 sm:grid-cols-2">
+            {([
+              { id: "smoke", title: "Quick check", body: "A few minutes. Makes sure the main paths still work.", icon: Zap, color: "lime" },
+              { id: "full", title: "Full test", body: "The whole team goes in. Finds the most bugs.", icon: Users, color: "violet" },
+            ] as const).map((k) => {
+              const on = kind === k.id;
+              return (
+                <motion.button key={k.id} type="button" aria-pressed={on} onClick={() => setKind(k.id)}
+                  whileHover={reduce ? undefined : { y: -4 }} whileTap={reduce ? undefined : { scale: 0.97 }} transition={{ type: "spring", stiffness: 320, damping: 18 }}
+                  className={cn("relative flex items-start gap-3.5 overflow-hidden rounded-[22px] border p-5 text-left transition-colors duration-500", on ? "border-transparent text-ink" : "border-border bg-card hover:border-input")}
+                  style={on ? { background: `var(--v-${k.color})` } : undefined}>
+                  <span className={cn("grid size-11 shrink-0 place-items-center rounded-[14px]", on ? "bg-ink" : "bg-secondary")} style={{ color: `var(--v-${k.color})` }}><k.icon className="size-5" /></span>
+                  <span className="min-w-0">
+                    <span className="block font-display text-[19px] font-semibold leading-tight">{k.title}</span>
+                    <span className={cn("mt-1 block text-[13.5px] leading-snug", on ? "text-ink/75" : "text-muted-foreground")}>{k.body}</span>
+                  </span>
+                  {on ? <motion.span initial={reduce ? false : { scale: 0, rotate: -90 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 420, damping: 13 }} className="absolute right-4 top-4 grid size-7 place-items-center rounded-full bg-ink text-white"><Check className="size-3.5" strokeWidth={3.2} /></motion.span> : null}
+                </motion.button>
+              );
+            })}
+          </div>
+
+          {!mainKind || moreKinds ? (
+            <Card className="space-y-3 p-5">
+              <Segmented ariaLabel="Other kinds of run" value={kind} onChange={setKind} options={[
+                { id: "regression", label: "Replay saved cases" },
+                { id: "pr", label: "Branch or PR" },
+                { id: "crowd", label: "User crowd" },
+              ]} />
+              {!mainKind ? <p className="text-[13px] text-muted-foreground">{KIND_COPY[kind]}</p> : <p className="text-[13px] text-muted-foreground">Three special runs. Pick one, or leave it and use the two above.</p>}
             {kind === "crowd" ? (
               <div className="grid gap-3 md:grid-cols-[120px_minmax(0,1fr)_140px]">
                 <Field label="Users" hint="2 to 50."><Input type="number" min={2} max={50} value={crowdUsers} onChange={(e) => setCrowdUsers(e.target.value)} aria-label="Crowd users" /></Field>
                 <Field label="Goal" hint="Plain words, or a goal named in crowd.goals. Empty uses the project's first."><Input value={crowdGoal} onChange={(e) => setCrowdGoal(e.target.value)} placeholder="book a court and pay" aria-label="Crowd goal" /></Field>
                 <Field label="Seed" hint="Same seed, same personas."><Input value={crowdSeed} onChange={(e) => setCrowdSeed(e.target.value)} placeholder="random" spellCheck={false} className="font-mono text-[12.5px]" aria-label="Crowd seed" /></Field>
               </div>
-            ) : null}
-            {kind === "full" || kind === "smoke" || kind === "regression" ? (
-              <Field label="Challenge round" hint="Before a bug counts, a Skeptic attacks it, a Defender answers with fresh evidence and a Reviewer judges.">
-                <Select aria-label="Challenge round" value={challenge} onChange={(e) => setChallenge(e.target.value as typeof challenge)}>
-                  <option value="">Project setting (Critical and High by default)</option>
-                  <option value="serious">Critical and High bugs</option>
-                  <option value="all">Every bug</option>
-                  <option value="off">Off: single review</option>
-                </Select>
-              </Field>
             ) : null}
             {kind === "regression" ? (
               cases?.length ? (
@@ -276,8 +297,31 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
                 </div>
               ) : <Callout tone="info" title="No saved cases yet">Agents save a regression case after a journey passes. Run a full test first.</Callout>
             ) : null}
-          </Card>
+            </Card>
+          ) : null}
 
+          {error ? <Callout tone="error" title="The run did not start">{error}</Callout> : null}
+          {problems.length && !running ? <ul className="space-y-1 text-center text-[13px] text-review">{problems.map((p) => <li key={p}>{p}</li>)}</ul> : null}
+          <Tip content={problems.length ? problems[0] : undefined}>
+            <span className="block">
+              <SpringButton burst size="lg" className="h-14 w-full text-[17px]" disabled={starting || !!problems.length} onClick={() => void start()}>
+                <Play className="fill-current" /> {starting ? "Calling the team" : "Start"}
+              </SpringButton>
+            </span>
+          </Tip>
+
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
+            <span>{summary}</span>
+            <button type="button" onClick={() => setAdvanced((a) => !a)} aria-expanded={advanced} className="inline-flex items-center gap-1 font-semibold text-foreground underline-offset-4 hover:underline">
+              <SlidersHorizontal className="size-3.5" /> {advanced ? "Hide options" : "Change"}
+            </button>
+            {mainKind && !moreKinds ? <button type="button" onClick={() => setMoreKinds(true)} className="font-semibold text-foreground underline-offset-4 hover:underline">Other kinds of run</button> : null}
+          </div>
+
+          <AnimatePresence initial={false}>
+            {advanced ? (
+              <motion.div key="opts" className="space-y-4 overflow-hidden" initial={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }} transition={{ type: "spring", stiffness: 240, damping: 28 }}>
+                <p className="pt-2 text-center text-[12.5px] text-muted-foreground">These apply to this run only. Set your usual choices once in <Link href="/settings" className="font-semibold text-foreground underline-offset-4 hover:underline">Settings</Link>.</p>
           <Card className="space-y-3 p-5">
             <SubHead right={`${browsers.length} picked`}>Browsers</SubHead>
             <div className="flex flex-wrap gap-2">
@@ -350,10 +394,7 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
                 ))}
               </div>
             </div>
-            <button type="button" onClick={() => setAdvanced((a) => !a)} aria-expanded={advanced} className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground">
-              <ChevronDown className={cn("size-4 transition-transform", advanced && "rotate-180")} /> Team size
-            </button>
-            {advanced ? (
+            {true ? (
               <div className="grid gap-3 md:grid-cols-2">
                 <Field label="Agents at once" hint={`1 to 8. Default ${defaults?.concurrency ?? 4}.`}>
                   <Input aria-label="Agents at once" type="number" min={1} max={8} step={1} value={concurrency} placeholder={String(defaults?.concurrency ?? 4)} onChange={(e) => setConcurrency(e.target.value)} />
@@ -365,47 +406,25 @@ export function NewRunScreen({ projectId, kind: initialKind }: { projectId?: str
             ) : null}
           </Card>
 
-          <Card className="p-5">
+          <Card className="space-y-4 p-5">
+            {kind === "full" || kind === "smoke" || kind === "regression" ? (
+              <Field label="Challenge round" hint="Before a bug counts, a Skeptic attacks it, a Defender answers with fresh evidence and a Reviewer judges.">
+                <Select aria-label="Challenge round" value={challenge} onChange={(e) => setChallenge(e.target.value as typeof challenge)}>
+                  <option value="">Project setting (Critical and High by default)</option>
+                  <option value="serious">Critical and High bugs</option>
+                  <option value="all">Every bug</option>
+                  <option value="off">Off: single review</option>
+                </Select>
+              </Field>
+            ) : null}
             <Field label="Notes for the Lead" hint="Optional. Anything the team should know: a feature that just shipped, a page to skip, a hunch.">
               <Textarea aria-label="Notes for the Lead" rows={3} maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="The refund logic changed this week. Lean on cancellations." />
             </Field>
           </Card>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
         </div>
-
-        <Card className="space-y-4 p-5 xl:sticky xl:top-6">
-          <h2 className="font-display text-[16px] font-semibold">Ready when you are</h2>
-          <dl className="space-y-2 text-[13px]">
-            {[
-              ["Project", project?.name ?? "-"],
-              kind === "pr"
-                ? ["Branches", <span key="t" className="font-mono text-[12.5px]">{head && base ? `${head} into ${base}` : "-"}</span>]
-                : ["Target", <span key="t" className="font-mono text-[12.5px]">{target.replace(/^https?:\/\//, "") || "-"}</span>],
-              ["Run type", kind === "full" ? "Full run" : kind === "smoke" ? "Smoke run" : kind === "pr" ? "Branch or PR" : kind === "crowd" ? `User crowd, ${Number(crowdUsers) || 8} users` : `Regression, ${caseIds.length} case${caseIds.length === 1 ? "" : "s"}`],
-              ["Browsers", browsers.map((b) => BROWSERS.find((x) => x.id === b)!.label).join(", ") || "-"],
-              ["Brains", free ? <Badge key="f" tone="pass"><Leaf className="size-3" /> Free mode</Badge> : Object.values(models).some(Boolean) ? "Custom picks" : "Defaults from Settings"],
-              ["Budget cap", money(budgetValue)],
-            ].map(([k, v]) => (
-              <div key={String(k)} className="flex items-start justify-between gap-3">
-                <dt className="text-muted-foreground">{k}</dt>
-                <dd className="min-w-0 truncate text-right font-medium">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="rounded-[12px] border border-border bg-secondary/40 p-3 text-[12.5px] text-muted-foreground">
-            {kind === "pr"
-              ? "Tripwire reads the diff (code changes go past Change Impact), then only the planned agents go in. A new High or Critical bug fails the change; bugs already on the base branch are listed, never counted."
-              : "The Lead plans, then sends testers in. Every confirmed bug trips the wire on the floor. Press Stop any time; the team packs up and every browser closes."}
-          </div>
-          {error ? <Callout tone="error" title="The run did not start">{error}</Callout> : null}
-          {problems.length && !running ? <ul className="space-y-1 text-[12.5px] text-review">{problems.map((p) => <li key={p}>{p}</li>)}</ul> : null}
-          <Tip content={problems.length ? problems[0] : undefined}>
-            <span className="block">
-              <SpringButton burst size="lg" className="w-full" disabled={starting || !!problems.length} onClick={() => void start()}>
-                <Play className="fill-current" /> {starting ? "Calling the team" : "Start the run"}
-              </SpringButton>
-            </span>
-          </Tip>
-        </Card>
       </div>
     </Page>
   );

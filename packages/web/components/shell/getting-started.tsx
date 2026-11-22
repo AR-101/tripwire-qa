@@ -33,7 +33,7 @@ export function GettingStarted({ pref, onClose, className }: { pref: "open" | "c
   const steps = [
     { title: "Add a site to test", body: "Give it an address you own or are allowed to test. That is the only place agents may go.", done: !!projects?.length, href: "/projects/new", cta: "Add a project", icon: FolderPlus, color: "violet" },
     { title: "Give the team a brain", body: "Paste one API key, or point at a free local model. Claude Code mode needs neither.", done: brain, href: "/settings", cta: "Open Settings", icon: BrainCircuit, color: "blue" },
-    { title: "Start a run", body: "Pick how hard to look and set a spending cap. Then watch the team work.", done: !!runs?.length, href: "/runs/new", cta: "New run", icon: Play, color: "orange" },
+    { title: "Start a run", body: "Quick check or full test, then Start. Watch the team work.", done: !!runs?.length, href: "/runs/new", cta: "New run", icon: Play, color: "orange" },
     { title: "Read the proof", body: "Every bug comes with steps, a screenshot and a fix guide you can hand to a developer.", done: !!reported, href: reported ? `/runs/${reported.id}/report` : "/runs", cta: "Open a report", icon: FileCheck2, color: "mint" },
   ] as const;
   const doneCount = steps.filter((s) => s.done).length;

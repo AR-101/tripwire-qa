@@ -137,7 +137,7 @@ function RoomBox({ r, label, accent, right, tiles }: { r: Rect; label: string; a
       <path d={strip} fill="var(--wall)" />
       <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={14} fill="none" stroke="var(--floor-grid)" strokeWidth={2} />
       <circle cx={r.x + 16} cy={r.y + 13} r={3.5} fill={accent} />
-      <text x={r.x + 26} y={r.y + 17.5} fill="var(--muted-foreground)" style={{ font: "600 11.5px var(--font-sans)", letterSpacing: "0.14em" }}>{label.toUpperCase()}</text>
+      <text x={r.x + 26} y={r.y + 17.5} fill="var(--muted-foreground)" style={{ font: "600 12.5px var(--font-sans)" }}>{label}</text>
       {right ? <text x={r.x + r.w - 14} y={r.y + 17.5} textAnchor="end" fill="var(--muted-foreground)" style={{ font: "500 11.5px var(--font-sans)" }}>{right}</text> : null}
     </g>
   );
@@ -168,7 +168,7 @@ function Scene({ tiles }: { tiles: string }) {
       <rect x={0} y={519} width={27} height={5} rx={2.5} fill="var(--wall)" />
       <rect x={0} y={576} width={27} height={5} rx={2.5} fill="var(--wall)" />
       <path d="M 5 544 l 6 6 l -6 6 M 12 544 l 6 6 l -6 6" fill="none" stroke="var(--primary)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" opacity={0.8} />
-      <text x={30} y={596} fill="var(--muted-foreground)" style={{ font: "600 10.5px var(--font-sans)", letterSpacing: "0.14em" }} opacity={0.8}>WAY IN</text>
+      <text x={30} y={596} fill="var(--muted-foreground)" style={{ font: "600 11.5px var(--font-sans)" }} opacity={0.8}>Way in</text>
       <Plant x={298} y={574} s={0.9} />
       <Plant x={794} y={574} s={0.9} />
       <text x={(WIRE.x1 + WIRE.x2) / 2} y={WIRE.y + 34} textAnchor="middle" fill="var(--muted-foreground)" style={{ font: "500 11.5px var(--font-sans)" }} opacity={0.75}>
@@ -195,7 +195,7 @@ function MissionScreen({ features, flows, agents, bugs, budgetPct }: { features?
     <g>
       <rect x={x - 4} y={y - 4} width={w + 8} height={h + 8} rx={12} fill="var(--desk)" />
       <rect x={x} y={y} width={w} height={h} rx={9} fill="var(--screen)" />
-      <text x={x + 12} y={y + 21} fill="#8A93A3" style={{ font: "600 10.5px var(--font-sans)", letterSpacing: "0.14em" }}>MISSION</text>
+      <text x={x + 12} y={y + 21} fill="#9A9AA1" style={{ font: "600 11.5px var(--font-sans)" }}>Mission</text>
       {stat(y + 52, features, "features", "#FFB347")}
       {stat(y + 82, flows, "flows", "#FFB347")}
       {stat(y + 112, agents, "agents", "#22C7F0")}

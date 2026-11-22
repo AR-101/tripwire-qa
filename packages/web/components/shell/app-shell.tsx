@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MotionConfig, motion } from "framer-motion";
 import { useReducedMotion } from "@/lib/reduced-motion";
-import { BookOpenText, Check, FolderKanban, GitPullRequest, History, Moon, Play, Repeat2, Settings2, ShieldCheck, Sparkles, Sun } from "lucide-react";
+import { BookOpenText, Check, FolderKanban, GitPullRequest, History, Moon, Play, Repeat2, Settings2, ShieldCheck, Sun } from "lucide-react";
 import { cn, runTitle } from "@/lib/utils";
 import { useApi } from "@/lib/api";
 import { Toaster } from "@/components/motion/toast";
@@ -147,11 +147,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       </span>
                     </Tip>
                   )}
-                  <Tip content="UI kit">
-                    <Link href="/kit" aria-label="UI kit" className={cn("grid size-10 place-items-center rounded-full border border-border bg-card transition-[color,transform] hover:-translate-y-px", path.startsWith("/kit") ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
-                      <Sparkles className="size-4" />
-                    </Link>
-                  </Tip>
                   <Tip content={light ? "Switch to the dark theme" : "Switch to the light theme"}>
                     <button type="button" onClick={() => setLight(!light)} aria-label={light ? "Switch to the dark theme" : "Switch to the light theme"}
                       className="grid size-10 place-items-center overflow-hidden rounded-full border border-border bg-card text-muted-foreground transition-[color,transform] hover:-translate-y-px hover:text-foreground">

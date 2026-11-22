@@ -20,21 +20,22 @@ export function CardContent({ className, ...p }: React.HTMLAttributes<HTMLDivEle
 }
 
 // ---------- Badge ----------
-export const badgeVariants = cva("inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11.5px] font-medium leading-5 whitespace-nowrap", {
+// Soft filled chips, no outline: the colour says the state, the icon (when there is one) says it twice.
+export const badgeVariants = cva("inline-flex h-[24px] items-center gap-1 rounded-[8px] px-2 text-[12px] font-semibold leading-none whitespace-nowrap [&_svg]:size-[13px] [&_svg]:shrink-0", {
   variants: {
     tone: {
-      neutral: "border-border bg-secondary text-muted-foreground",
-      amber: "border-amber-500/40 bg-amber-500/12 text-accent-text",
-      signal: "border-signal/40 bg-signal/10 text-signal",
-      pass: "border-pass/40 bg-pass/10 text-pass",
-      fail: "border-fail/40 bg-fail/10 text-fail",
-      review: "border-review/40 bg-review/10 text-review",
-      notrun: "border-not-run/40 bg-not-run/10 text-not-run",
-      blocked: "border-blocked/40 bg-blocked/10 text-blocked",
-      critical: "border-sev-critical/50 bg-sev-critical/15 text-sev-critical",
-      high: "border-sev-high/50 bg-sev-high/12 text-sev-high",
-      medium: "border-sev-medium/50 bg-sev-medium/12 text-sev-medium",
-      low: "border-sev-low/50 bg-sev-low/15 text-sev-low",
+      neutral: "bg-secondary text-muted-foreground",
+      amber: "bg-primary/15 text-accent-text",
+      signal: "bg-signal/15 text-signal",
+      pass: "bg-pass/15 text-pass",
+      fail: "bg-fail/15 text-fail",
+      review: "bg-review/15 text-review",
+      notrun: "bg-not-run/15 text-not-run",
+      blocked: "bg-blocked/15 text-blocked",
+      critical: "bg-sev-critical/16 text-sev-critical",
+      high: "bg-sev-high/15 text-sev-high",
+      medium: "bg-sev-medium/15 text-sev-medium",
+      low: "bg-sev-low/20 text-sev-low",
     },
   },
   defaultVariants: { tone: "neutral" },

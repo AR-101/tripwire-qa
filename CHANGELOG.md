@@ -13,11 +13,18 @@ All notable changes to Tripwire QA are recorded here. The format follows
   typeface (Outfit) everywhere. Buttons, tabs and the navigation are pills.
 - The sidebar is now a top bar, with a four-step strip under it that shows where you are:
   pick a project, set up the run, watch the team, read the proof.
-- Live run shows one card per agent. A wave in the agent's colour rises as it works and floods
-  the card when it finishes, and a chip pops up with what it is doing. A team ring, a five-stage
-  tracker and colour stat tiles sit above the cards. The office floor is one click away.
+- Live run leads with the office floor, so you watch the agents work. Under it, one card per
+  agent: a wave in the agent's colour rises as it works and floods the card when it finishes,
+  and a chip pops up with what it is doing. Coverage and cost sit behind one button.
+- New run is three things: a project, Quick check or Full test, and Start. Browsers, models,
+  budget and the rest are behind Change and default to your Settings.
+- Status, verdict and severity badges are soft filled chips with an icon each.
 - A getting started guide on the Projects page ticks itself off as you add a project, connect
   a model, start a run and open a report.
+
+### Removed
+
+- The UI kit page.
 
 ## [0.2.0] - 2026-11-22
 

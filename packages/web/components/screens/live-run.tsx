@@ -5,7 +5,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Bug, Coins, LayoutGrid, Radio, Square, Timer, Users, Warehouse, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Radio, Square, WifiOff } from "lucide-react";
+import { motion } from "framer-motion";
 import type { Moment, RunModel } from "@/lib/run-state";
 import type { RunDetail } from "@/lib/types";
 import { api, useApi } from "@/lib/api";
@@ -27,8 +28,7 @@ import { BudgetMeter, MeterList, SeverityBars, StatTile } from "@/components/cha
 import { ActivityFeed, AgentDialog, FindingsList, ImageLightbox, ReporterChat, TeamTree, type FeedFilter } from "@/components/run/panels";
 import { CoverageMatrix } from "@/components/run/coverage";
 import { CrowdPanel } from "@/components/run/challenge";
-import { AgentCards, ColorTile, StageTrack, TeamRing, stageLine, stageOf } from "@/components/run/agent-cards";
-import { Segmented } from "@/components/motion/segmented";
+import { AgentCards, StageTrack, stageLine, stageOf } from "@/components/run/agent-cards";
 
 function useTicker(on: boolean, ms = 1000) {
   const [, set] = React.useState(0);
@@ -68,10 +68,7 @@ export function LiveRunScreen({ id }: { id: string }) {
   const [feedFilter, setFeedFilter] = React.useState<FeedFilter>("all");
   const [verdict, setVerdict] = React.useState<string | null>(null);
   const [stopping, setStopping] = React.useState(false);
-  // Cards or the office floor. The choice is remembered on this computer.
-  const [view, setViewState] = React.useState<"cards" | "office">("cards");
-  React.useEffect(() => { try { if (localStorage.getItem("tw-run-view") === "office") setViewState("office"); } catch {} }, []);
-  const setView = (v: "cards" | "office") => { setViewState(v); try { localStorage.setItem("tw-run-view", v); } catch {} };
+  const [details, setDetails] = React.useState(false);
   useTicker(live);
   useMomentReactions(model, version, React.useCallback((v: string) => setVerdict(v), []));
 
@@ -163,43 +160,33 @@ export function LiveRunScreen({ id }: { id: string }) {
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* ---------- left: floor, replay, tabs ---------- */}
         <div className="min-w-0 space-y-3">
-          {/* what is happening, in one glance: the ring, a sentence and the five stages */}
-          <Card className="flex flex-wrap items-center gap-x-7 gap-y-4 p-5">
-            <TeamRing team={team} />
-            <div className="min-w-[280px] flex-1">
-              <div className="text-[12.5px] font-semibold text-muted-foreground">{mode === "replay" ? "Replaying this run" : live ? "Happening now" : "How it went"}</div>
-              <p className="mt-1 font-display text-[24px] font-semibold leading-tight tracking-tight">{stageLine(model, stage, shownVerdict)}</p>
-              <div className="mt-4 max-w-[560px]"><StageTrack stage={stage} /></div>
+          {/* one line on what is happening, the five stages, and four figures */}
+          <Card className="flex flex-wrap items-center gap-x-8 gap-y-4 px-5 py-4">
+            <div className="min-w-[260px] flex-1">
+              <p className="font-display text-[21px] font-semibold leading-tight tracking-tight">{stageLine(model, stage, shownVerdict)}</p>
+              <div className="mt-3 max-w-[520px]"><StageTrack stage={stage} /></div>
             </div>
+            <dl className="grid grid-cols-4 gap-x-6 text-left">
+              {[
+                ["Bugs", <motion.span key={bugs.length} initial={{ scale: 1.5 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 380, damping: 12 }} className={cn("inline-block", bugs.length && "text-fail")}>{bugs.length}</motion.span>],
+                ["Working", <>{busy}<span className="text-[14px] text-muted-foreground">/{testers}</span></>],
+                [budget ? `of ${money(budget)}` : "Spent", <CountUp key="c" value={cost} format={(n) => money(n)} />],
+                [mode === "replay" ? "Replay" : "Time", duration(elapsed)],
+              ].map(([k, v]) => (
+                <div key={String(k)}>
+                  <dd className="font-display text-[26px] font-semibold leading-none tabular">{v}</dd>
+                  <dt className="mt-1.5 text-[12px] font-medium text-muted-foreground">{k}</dt>
+                </div>
+              ))}
+            </dl>
           </Card>
 
-          {mode === "replay" ? (
-            <ReplayBar clock={replay.clock} items={replay.items} startMs={replay.startMs} play={replay.play} pause={replay.pause} seek={replay.seek} setSpeed={replay.setSpeed} />
-          ) : null}
-
-          <div className="tw-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <ColorTile color="pink" label="Bugs caught" icon={<Bug />} bump={bugs.length} sub={bugs.length ? Object.entries(sevCounts).map(([k, v]) => `${v} ${k}`).join(" · ") : "none confirmed yet"}>{bugs.length}</ColorTile>
-            <ColorTile color="violet" label="Team" icon={<Users />} bump={busy} sub={`${busy} busy of ${testers}`}>{testers}</ColorTile>
-            <ColorTile color="yellow" label={budget ? `Spent of ${money(budget)}` : "Spent"} icon={<Coins />} sub={<><CountUp value={tokens} format={(n) => compact(Math.round(n))} /> tokens</>}>
-              <CountUp value={cost} format={(n) => money(n)} />
-              <BudgetMeter used={cost} budget={budget} className="mt-2 h-1.5 bg-ink/15!" />
-            </ColorTile>
-            <ColorTile color="blue" label={mode === "replay" ? "Replay time" : "Time"} icon={<Timer />} sub={live ? "and counting" : "start to finish"}>{duration(elapsed)}</ColorTile>
-          </div>
-
-          <div className="flex items-center justify-between gap-3 pt-1">
-            <h2 className="font-display text-[18px] font-semibold">{view === "cards" ? "The team" : "The office"}</h2>
-            <Segmented ariaLabel="How to show the team" size="sm" value={view} onChange={setView}
-              options={[{ id: "cards", label: "Cards", icon: <LayoutGrid className="size-3.5" /> }, { id: "office", label: "Office", icon: <Warehouse className="size-3.5" /> }]} />
-          </div>
-
-          <div className={cn("relative", view === "office" && "overflow-hidden rounded-[22px] border border-border")} style={view === "office" ? { background: "var(--floor)" } : undefined}>
-            {view === "cards" ? <AgentCards team={team} selected={selected} onSelect={setSelected} live={live} /> : (
-              <QAFloor model={model} version={version} runId={id} budgetUsd={budget} selectedAgent={selected}
-                onSelectAgent={setSelected} onSelectFinding={(fid) => router.push(`/runs/${id}/bugs/${fid}`)} className="h-auto w-full" />
-            )}
+          {/* the office: every agent at its desk, doing its job */}
+          <div className="relative overflow-hidden rounded-[22px] border border-border" style={{ background: "var(--floor)" }}>
+            <QAFloor model={model} version={version} runId={id} budgetUsd={budget} selectedAgent={selected}
+              onSelectAgent={setSelected} onSelectFinding={(fid) => router.push(`/runs/${id}/bugs/${fid}`)} className="h-auto w-full" />
             {mode === "live" ? (
-              <div className={cn("flex items-center gap-1.5 rounded-full border border-border bg-card/85 px-2.5 py-1 text-[11.5px] font-medium backdrop-blur", view === "office" ? "absolute bottom-3 right-3" : "mt-3 w-fit")}>
+              <div className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full border border-border bg-card/85 px-2.5 py-1 text-[11.5px] font-medium backdrop-blur">
                 {connected ? <><Radio className="size-3.5 text-fail" /> Live</> : summary.status === "running" ? <><WifiOff className="size-3.5 text-review" /> Reconnecting</> : <>Run ended</>}
               </div>
             ) : null}
@@ -217,8 +204,18 @@ export function LiveRunScreen({ id }: { id: string }) {
             ) : null}
           </div>
 
+          {mode === "replay" ? (
+            <ReplayBar clock={replay.clock} items={replay.items} startMs={replay.startMs} play={replay.play} pause={replay.pause} seek={replay.seek} setSpeed={replay.setSpeed} />
+          ) : null}
 
-          <Card className="@container p-4">
+          <AgentCards team={team} selected={selected} onSelect={setSelected} live={live} />
+
+          <button type="button" onClick={() => setDetails((d) => !d)} aria-expanded={details}
+            className="mx-auto flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground">
+            <ChevronDown className={cn("size-4 transition-transform duration-300", details && "rotate-180")} /> {details ? "Hide the details" : "Coverage, cost and more"}
+          </button>
+          {details ? (
+          <Card className="tw-rise @container p-4">
             <SpringTabs value={tab} onChange={setTab} tabs={[
               { id: "overview", label: "Overview" },
               { id: "team", label: "Team", count: Math.max(0, team.length - 1) },
@@ -238,6 +235,7 @@ export function LiveRunScreen({ id }: { id: string }) {
               {detail?.crowd ? <TabPanel id="crowd" value={tab}><CrowdPanel crowd={detail.crowd} runId={id} /></TabPanel> : null}
             </div>
           </Card>
+          ) : null}
         </div>
 
         {/* ---------- right: board, activity, ask ---------- */}

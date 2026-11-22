@@ -53,23 +53,27 @@ A project page shows its runs, the last verdict, bugs in the last run and what i
 
 ## New run
 
-Pick a project, then:
+Three things: pick a project, pick **Quick check** (a smoke run) or **Full test**, press **Start**. Everything else uses your usual choices from Settings.
 
-- **Kind**: full, smoke, a regression re-run, a branch run with a base and a head branch, or a **User crowd**. A crowd is not a bug hunt: you set Users (2 to 50), a Goal and a Seed, and simulated users with different personas try that one goal. See [User crowd](crowd.md).
-- **Challenge round** (full, smoke and regression runs): which bugs must survive a Skeptic before they count. The choices are the project setting, Critical and High bugs, every bug, or off. See [Bug challenge round](challenge.md).
-- **Target**: one of the project's targets. A production target shows a reminder that the team stays read-only there.
+**Other kinds of run** opens the special ones: replay saved regression cases, test a branch or pull request (a base and a head branch), or a **User crowd**. A crowd is not a bug hunt: you set Users (2 to 50), a Goal and a Seed, and simulated users with different personas try that one goal. See [User crowd](crowd.md).
+
+**Change** opens the options for this run only:
+
 - **Browsers**: Chromium, Firefox, WebKit. Missing engines come with the command that installs them.
 - **Models**: the defaults, your own picks, or Free mode, which runs every agent on Ollama.
 - **Budget cap**, **Agents at once** and **Most agents in the run**.
+- **Challenge round** (full, smoke and regression runs): which bugs must survive a Skeptic before they count. See [Bug challenge round](challenge.md).
 - **Notes for the Lead**: anything the team should know.
+
+A production target shows a reminder that the team stays read-only there.
 
 One run at a time. If one is already going, stop it or let it finish first.
 
 ## Watching a run
 
-Opening a run shows the team as cards, one per agent. A wave in the agent's colour rises as it uses its steps and fills the card when it finishes. A chip in the corner says what it is doing right now (thinking, clicking, typing, filing). Above the cards: a ring with one segment per agent, a five-stage tracker (Plan, Map, Test, Review, Report) and tiles for bugs, team, spend and time.
+Opening a run shows the office: a drawn floor where each agent has a desk and you can watch it think, click, type and file. One line above it says what is happening, with the five stages (Plan, Map, Test, Review, Report) and four figures: bugs, agents working, spend and time.
 
-Switch **Cards** to **Office** to see the QA Floor instead: a drawn office where each agent has a desk.
+Under the office, each agent also has a card. A wave in its colour rises as it uses its steps and fills the card when it finishes, and a chip says what it is doing right now. **Coverage, cost and more** opens the detail tabs.
 
 | Room | Who works there |
 |---|---|

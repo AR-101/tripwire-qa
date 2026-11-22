@@ -8,7 +8,6 @@ import type { Project, RunSummary } from "@/lib/types";
 import { api, useApi } from "@/lib/api";
 import { ago, money, runTitle } from "@/lib/utils";
 import { Page, PageHeader } from "@/components/shell/app-shell";
-import { DataNotice } from "@/components/shell/data-notice";
 import { GettingStarted, useGuide } from "@/components/shell/getting-started";
 import { Button } from "@/components/ui/button";
 import { Badge, Callout, Card, Empty, Skeleton, SubHead } from "@/components/ui/primitives";
@@ -69,13 +68,12 @@ export function ProjectsScreen() {
   const [guide, setGuide] = useGuide();
   return (
     <Page>
-      <PageHeader title="Projects" description="Everything your QA team tests. Pick one to start a run, or add a new site."
+      <PageHeader title="Projects" description="Pick a site and press Run. The team does the rest."
         actions={<>
           <Button variant="secondary" onClick={() => setGuide(guide === "open" ? "closed" : "open")}><Lightbulb /> How it works</Button>
           <Button asChild><Link href="/projects/new"><FolderPlus /> Add a project</Link></Button>
         </>} />
       <GettingStarted pref={guide} onClose={() => setGuide("closed")} className="mb-6" />
-      <DataNotice compact className="mb-6" />
       {error ? <Callout tone="error" title="Could not load projects" className="mb-4">{error}</Callout> : null}
       {loading && !data ? (
         <div className="grid gap-4 lg:grid-cols-2"><Skeleton className="h-[220px] rounded-[22px]" /><Skeleton className="h-[220px] rounded-[22px]" /></div>

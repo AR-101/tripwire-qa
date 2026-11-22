@@ -77,8 +77,8 @@ function CardBody({ a, ink, color, pct }: { a: AgentView; ink?: boolean; color: 
   const RoleIcon = ROLE_ICON[a.type] ?? Bot;
   const role = roleOf(a.type);
   return (
-    <div className={cn("absolute inset-0 flex flex-col p-4", ink ? "text-ink" : "text-foreground")}>
-      <div className="flex items-center gap-2.5 pr-9">
+    <div className={cn("absolute inset-0 flex flex-col p-3.5", ink ? "text-ink" : "text-foreground")}>
+      <div className={cn("flex items-center gap-2.5", a.activity === "done" ? "pr-9" : "pr-[92px]")}>
         <span className={cn("grid size-10 shrink-0 place-items-center rounded-[13px]", ink ? "bg-ink" : "bg-secondary")} style={ink ? { color } : undefined}>
           <RoleIcon className="size-[19px]" />
         </span>
@@ -87,8 +87,8 @@ function CardBody({ a, ink, color, pct }: { a: AgentView; ink?: boolean; color: 
           <span className={cn("block truncate text-[12px]", ink ? "text-ink/70" : "text-muted-foreground")}>{role.label}{a.tier ? ` · ${a.tier}` : ""}</span>
         </span>
       </div>
-      <p className={cn("mt-auto line-clamp-2 text-[12.5px] leading-snug", ink ? "text-ink/85" : "text-muted-foreground")}>{doingLine(a)}</p>
-      <div className={cn("mt-2 flex items-center justify-between gap-2 text-[12px] font-medium", ink ? "text-ink/80" : "text-muted-foreground")}>
+      <p className={cn("mt-auto line-clamp-1 text-[12.5px] leading-snug", ink ? "text-ink/85" : "text-muted-foreground")}>{doingLine(a)}</p>
+      <div className={cn("mt-1 flex items-center justify-between gap-2 text-[12px] font-medium", ink ? "text-ink/80" : "text-muted-foreground")}>
         <span className="truncate">{a.steps} step{a.steps === 1 ? "" : "s"}{a.findings ? ` · ${a.findings} found` : ""}</span>
         <span className="font-display text-[15px] font-semibold tabular">{Math.round(pct * 100)}%</span>
       </div>
@@ -140,7 +140,7 @@ export function AgentCard({ a, selected, onSelect, index }: { a: AgentView; sele
       exit={{ opacity: 0, scale: 0.8 }}
       whileHover={reduce ? undefined : { y: -6, scale: 1.02 }} whileTap={reduce ? undefined : { scale: 0.96 }}
       transition={{ type: "spring", stiffness: 300, damping: 19, mass: 0.9 }}
-      className={cn("relative h-[164px] overflow-hidden rounded-[22px] border bg-card text-left outline-offset-2",
+      className={cn("relative h-[132px] overflow-hidden rounded-[20px] border bg-card text-left outline-offset-2",
         selected ? "border-foreground ring-2 ring-foreground/60" : act.busy ? "border-input" : "border-border")}>
       <Liquid pct={pct} color={color} busy={act.busy} />
       <CardBody a={a} color={color} pct={pct} />
@@ -173,7 +173,7 @@ export function AgentCards({ team, selected, onSelect, live }: { team: AgentView
     );
   }
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
       <AnimatePresence mode="popLayout" initial={false}>
         {team.map((a, i) => <AgentCard key={a.id} a={a} index={i} selected={selected === a.id} onSelect={onSelect} />)}
       </AnimatePresence>
