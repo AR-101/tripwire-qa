@@ -4,6 +4,82 @@ All notable changes to Tripwire QA are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-11-22
+
+Four ways to trust a run more: bugs have to survive an attack, testers get different angles,
+simulated users show where people stop, and fix proposals compete.
+
+### Added
+
+**Bug challenge round**
+- Before a Critical or High bug counts as confirmed, a Skeptic attacks it (FATAL, MAJOR or MINOR),
+  a Defender concedes or rebuts with fresh evidence, and the Reviewer re-runs it and scores it.
+- Code decides the outcome from a weighted rubric with a pass mark of 60 of 100. No fresh
+  reproduction, or a FATAL attack left standing, means not confirmed, whatever the score.
+- A policy for which bugs go through it: `challenge` in the config and `tripwire run --challenge`,
+  with `serious` (the default), `all` or `off`.
+- Claude Code mode: `tripwire board challenge`, `attack`, `defend` and `judge`, and a
+  `tripwire-skeptic` sub-agent.
+- The exchange is saved to `challenges.jsonl` and shown in bug files and the report.
+
+**Tester cards**
+- Several testers share one scope, and each is dealt a persona, a tour and a technique from
+  `playbooks/cards.json`: 8 personas, 6 tours and 8 techniques, 384 cards.
+- Deals are seeded, never repeat a card and spread every list evenly.
+- A persona changes the real browser: screen size, touch, locale, reduced motion, colour scheme
+  and network speed. A keyboard-only persona is refused `browser.click`.
+- The Lead deals with `agent.spawnCrowd` in App mode. Claude Code mode uses `tripwire cards deal`,
+  and `tripwire cards list` shows the catalogue.
+- A Tester cards table in the report: which personas, tours and techniques found what.
+
+**User crowd**
+- `tripwire crowd`: 2 to 50 simulated users, each a different persona, try one goal. Code counts
+  who reached it, who gave up, who got stuck and where.
+- Goals with milestones in the config (`crowd.goals`), checked against the page address or its text.
+  A user that says done while the last milestone never showed is not counted as reached.
+- A funnel, a by-persona table and stuck points with screenshots. A place where 3 or more users
+  stopped goes to the findings board as `needs_review`.
+- Base against head: `--base-url` and `tripwire crowd compare`, with a warning for small crowds.
+- Claude Code mode: the `tripwire-crowd` skill, a `tripwire-crowd-user` sub-agent, and
+  `tripwire crowd new`, `record` and `finish`.
+
+**Fix Guide arena**
+- Opt-in with `fixArena` in the config or `tripwire run --fix-arena`, for up to 3 Critical bugs:
+  three fix proposals with different approaches attack each other, a judge scores them and code
+  picks the winner. A proposal with a verified flaw never wins.
+- A `repo` config field, so the arena can read the product's code.
+
+**Also**
+- A cost estimate printed before a crowd, a card deal or an arena spends anything. A crowd refuses
+  a model with no known price unless you pass `--allow-unpriced`.
+- `tripwire accounts`, and `tripwire accounts --for-agents` for sub-agents in Claude Code mode.
+- Two playbooks, `skeptic.md` and `crowd-user.md`, covered by `pnpm check:playbooks`.
+- Dashboard: a User crowd run type and a Challenge round select on New run, a Challenge round
+  panel on the bug page, a Crowd tab on the run page, and the Skeptic and crowd users on the QA Floor.
+- Docs: `docs/challenge.md`, `docs/tester-cards.md`, `docs/crowd.md` and `docs/fix-guide-arena.md`.
+
+### Changed
+
+- With the challenge round on, which is the default, a Critical or High bug that never got its
+  challenge is not confirmed. The run then comes out Incomplete, or Not ready when a Critical bug
+  is already confirmed. `tripwire run finish` applies the same rule in Claude Code mode.
+- A bug that does not survive its challenge moves to `needs_review`.
+- The Lead no longer sends every High and Critical bug to a Reviewer. Tripwire runs the challenge
+  round itself after the Lead finishes. Set `challenge: "off"` to keep the single review.
+- The Lead still stops spawning at 85% of the budget. The challenge round's own agents run until
+  the budget is spent.
+- Pull request runs are unchanged: they keep their base-branch check and skip the challenge round.
+- A project without its own `playbooks/` folder now uses the playbooks and cards that ship with
+  Tripwire. A project's own files still win.
+- Claude Code sub-agents get test accounts from `tripwire accounts --for-agents` instead of reading
+  `tripwire.config.ts`.
+
+### Fixed
+
+- App mode in a project made with `tripwire init` no longer stops with "playbook not found".
+- Claude Code sub-agents can use test accounts whose passwords live in `.env`, which they are not
+  allowed to read.
+
 ## [0.1.0] - 2026-11-22
 
 First public release.
@@ -56,4 +132,5 @@ First public release.
 - `tripwire` with `init`, `doctor`, `run`, `pr`, `runs`, `report`, `pack`, `jira`, `tickets`, `mcp`,
   `notify`, `providers`, `browsers` and the standalone tools. See `docs/cli.md`.
 
+[0.2.0]: https://github.com/OWNER/tripwire-qa/releases/tag/v0.2.0
 [0.1.0]: https://github.com/OWNER/tripwire-qa/releases/tag/v0.1.0

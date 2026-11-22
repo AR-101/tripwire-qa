@@ -1,6 +1,6 @@
 {
   "name": "@tripwire/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Tripwire QA core engine for App mode: LLM providers, tool layer, safety layer, agent runner and cost tracking.",
   "license": "MIT",
   "type": "module",

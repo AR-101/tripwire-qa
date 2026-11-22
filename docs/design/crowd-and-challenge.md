@@ -1,6 +1,28 @@
-# Crowd and challenge (design notes, not built yet)
+# Crowd and challenge (design notes)
 
-Status: planned for after v0.1.0. New scope beyond SPEC.md. Nothing here ships in 0.1.0.
+Status: built in 0.2.0. This is the note the work started from, kept for the record. The pages below describe what shipped. Where this note and the code differ, the code wins.
+
+- [User crowd](../crowd.md)
+- [Tester cards](../tester-cards.md)
+- [Bug challenge round](../challenge.md)
+- [Fix Guide arena](../fix-guide-arena.md)
+
+## What changed from the design
+
+- **Crowd size.** The note said 10 to 50 users. The code takes 2 to 50, with a default of 8 (5 in Claude Code mode).
+- **Crowds on pull requests.** The note had the crowd run on base and head as part of a PR run. It is not part of `tripwire pr`. You run `tripwire crowd --base-url` yourself, or compare two crowd runs with `tripwire crowd compare`.
+- **Stuck-point evidence.** Every stuck point has a screenshot. Crowd runs cut no clips.
+- **The catalogue.** It ships 8 personas, 6 tours and 8 techniques. There is no screen-reader persona and no impatient shopper. Slow network is a persona, not a technique.
+- **Where the card is recorded.** On the agent, not on every finding. The report counts findings by the tester that filed them first, and each bug file names the finder's card.
+- **The Defender.** Not the finder itself. It is a fresh agent that works from the finder's playbook.
+- **Challenge rules.** Besides the fatal rule (no fresh reproduction, no bug), a FATAL attack that was not beaten also sinks the bug, and the weighted total must reach 60 of 100. A finding takes at most 5 attacks, and one Skeptic takes up to four findings.
+- **A bug that never got its challenge.** The note did not cover it. In the code it is not confirmed, and the run cannot come out Ready.
+- **Pull request runs** skip the challenge round and keep their base-branch check.
+- **Fix Guide arena.** Always three proposals, with three fixed approaches (smallest change, root cause, guard the edges) instead of dealt cards. Each proposal is attacked by one other proposer. There is no defend or revise step. At most 3 Critical bugs per run, and it needs a git repo to read.
+- **Bookkeeping.** The cost estimate before a crowd was built. The `tripwire run next` driver was not. `tripwire run finish` does name the next step when a bug still owes its challenge.
+- **From the MiroFish lessons, not built:** persona quotas, CPU throttling, a screen-reader input mode, patience in seconds, declared perturbations, start staggering, interviews and surveys, response caching for exact replay, and repeat runs per persona. Built: every persona field maps to a browser setting with a test, a closed action list with give up and done, budget ran out as its own outcome, counts in code, users' words labelled as opinion, seeds, and base against head with a small-sample warning.
+
+The original note follows, unchanged.
 
 Two ideas, one theme: **variety beats repetition, and a claim is only worth what it survives.**
 

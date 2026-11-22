@@ -51,7 +51,8 @@ A project page shows its runs, the last verdict, bugs in the last run and what i
 
 Pick a project, then:
 
-- **Kind**: full, smoke, a regression re-run, or a branch run with a base and a head branch.
+- **Kind**: full, smoke, a regression re-run, a branch run with a base and a head branch, or a **User crowd**. A crowd is not a bug hunt: you set Users (2 to 50), a Goal and a Seed, and simulated users with different personas try that one goal. See [User crowd](crowd.md).
+- **Challenge round** (full, smoke and regression runs): which bugs must survive a Skeptic before they count. The choices are the project setting, Critical and High bugs, every bug, or off. See [Bug challenge round](challenge.md).
 - **Target**: one of the project's targets. A production target shows a reminder that the team stays read-only there.
 - **Browsers**: Chromium, Firefox, WebKit. Missing engines come with the command that installs them.
 - **Models**: the defaults, your own picks, or Free mode, which runs every agent on Ollama.
@@ -68,13 +69,13 @@ Opening a running run shows the QA Floor: a drawn office where each agent has a 
 |---|---|
 | Command | The Lead |
 | Recon | The Recon agent, mapping the app |
-| Testing bay | The testers |
+| Testing bay | The testers, and the users of a crowd run |
 | Findings board | Everything the agents pinned: bugs, things to review, observations |
-| Review & report | Reviewers and the Report agent |
+| Review & report | Reviewers, the Skeptic and the Report agent |
 
 Click an agent to see what it is doing, its model, its steps and its summary. Click a pin on the board to open that finding. The header shows elapsed time, tokens, cost against the budget, how many agents are busy and the bug count.
 
-Under the floor are four tabs: Overview, Team, Coverage and Cost. Beside it are three more: Board, Activity (filter by All, Findings, Screens or Lead) and Ask the Reporter, where you type a question about the run. Asking uses the run's cheap model, so it costs a little.
+Under the floor are four tabs: Overview, Team, Coverage and Cost. A crowd run adds a fifth, **Crowd**: how many users reached the goal, the funnel, where users stopped, and each user with its persona, outcome and own words (opinion, not evidence). Beside it are three more: Board, Activity (filter by All, Findings, Screens or Lead) and Ask the Reporter, where you type a question about the run. Asking uses the run's cheap model, so it costs a little.
 
 ### Replay
 
@@ -100,7 +101,7 @@ From there you can:
 - **Handoff pack**: one zip for a developer, with the report, bug files, clips, videos and evidence. Playwright traces are optional. They record the test-account logins typed during the run, so leave them out when the pack leaves the team.
 - **File tickets** (next section).
 
-Each finding opens a bug page: environment, steps to reproduce, expected and actual, screenshots, the clip, the full session video, traces and a fix guide. **Mark not a bug** moves it off the bug list. Add a reason and the team reads it before the next run, so it does not file the same thing again.
+Each finding opens a bug page: environment, steps to reproduce, expected and actual, screenshots, the clip, the full session video, traces and a fix guide. When the bug went through the challenge round, a **Challenge round** panel shows the score, whether it survived, and every attack with its level, its answer and the evidence behind the answer. A serious bug that never got its round is marked "Not challenged yet" and is not counted. **Mark not a bug** moves it off the bug list. Add a reason and the team reads it before the next run, so it does not file the same thing again.
 
 ## Tickets
 

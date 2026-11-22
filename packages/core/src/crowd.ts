@@ -1,4 +1,4 @@
-// The user crowd: 5 to 50 cheap persona agents each try to reach one real goal through the guarded
+// The user crowd: 2 to 50 cheap persona agents each try to reach one real goal through the guarded
 // browser. Code counts what happened (reached the goal, gave up, got stuck, ran out of budget) and
 // where, so the report can say "7 of 20 gave up at /checkout, 6 of them on a phone". The model
 // never writes the numbers. Why a user stopped is shown as its own words, labelled as opinion.

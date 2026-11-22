@@ -95,6 +95,8 @@ The verdict is computed in code from the findings board. The Lead cannot overrul
 
 "New" means the Reviewer did not reproduce it on the base build. A High or Critical bug that was never checked on base counts as new, and the notes say so.
 
+PR runs keep this base-branch check as their proof. The [bug challenge round](challenge.md) does not run on a pull request.
+
 ## "Already on main"
 
 Your PR should not be blamed for a bug that was there before it. When the Reviewer reproduces a bug on the base build, the PR comment lists it in its own section:

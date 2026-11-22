@@ -40,6 +40,10 @@ export default {
 | `jira` | object | none | `{ project: "QA" }` |
 | `mcp` | `{ servers: { NAME: {...} } }` | none | see [Integrations](integrations.md) |
 | `rea` | boolean | `true` | `false` turns REA off for App mode Recon |
+| `challenge` | `"serious"`, `"all"` or `"off"` | `"serious"` | `"all"` puts every bug through the [challenge round](challenge.md) |
+| `crowd` | `{ users?, goals? }` | none | see below |
+| `repo` | string (a path) | none | `"../my-shop"` |
+| `fixArena` | boolean | `false` | `true` turns on the [Fix Guide arena](fix-guide-arena.md) |
 
 The allowlist is the `targets` list. A URL is allowed only when its scheme, host and port match a target. Nothing else can be opened or called, in either mode.
 
@@ -76,6 +80,47 @@ Where PR preview deployments come from. `provider` is `"github"` (the deployment
 | `jira.labels` | list of strings | `["tripwire"]` | `["tripwire", "web"]` |
 | `jira.priorities` | severity to priority name | Critical: Highest, High: High, Medium: Medium, Low: Low | `{ Critical: "Blocker" }` |
 | `jira.maxAttachmentMb` | number | 10 | `25` |
+
+### `challenge`
+
+Which bugs must survive the [challenge round](challenge.md) before they count as confirmed. `"serious"` is Critical and High. `"all"` is every bug. `"off"` keeps the single Reviewer pass. `tripwire run --challenge` overrides it for one run. Pull request runs and crowd runs never use the round.
+
+### `crowd`
+
+Goals for the [user crowd](crowd.md) (`tripwire crowd`), and the default crowd size.
+
+| Field | Type | Default | Example |
+|---|---|---|---|
+| `crowd.users` | number, 2 to 50 | 8 (5 in Claude Code mode) | `12` |
+| `crowd.goals` | list of goals | none; the first of `criticalFlows` is used | see below |
+| `crowd.goals[].name` | string | required | `"check out"` |
+| `crowd.goals[].start` | string (a path) | `"/"` | `"/shop"` |
+| `crowd.goals[].milestones` | list of `{ name, url?, text? }` | none | see below |
+
+```ts
+crowd: {
+  users: 12,
+  goals: [{
+    name: "check out",
+    start: "/",
+    milestones: [
+      { name: "Reached checkout", url: "^/checkout" },
+      { name: "Order placed", text: "Order confirmed" },
+    ],
+  }],
+},
+```
+
+A milestone needs `url` (a regular expression tested against the path and query) or `text` (text on the page). The last milestone is the one that means the goal was reached.
+
+### `repo` and `fixArena`
+
+`fixArena: true` turns on the [Fix Guide arena](fix-guide-arena.md) for Critical bugs. It needs code to read, so point `repo` at the product's git repo. The path is taken from the project root, and Tripwire only reads it. Pull request runs already know their repo and do not need `repo`.
+
+```ts
+fixArena: true,
+repo: "../my-shop",
+```
 
 ### `mcp.servers`
 
@@ -115,6 +160,7 @@ From `.env.example`:
 |---|---|
 | `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `XAI_API_KEY`, `OPENAI_API_KEY` | Provider keys for App mode. One is enough. |
 | `OLLAMA_URL` | Where Ollama listens. Default `http://127.0.0.1:11434`. |
+| `OLLAMA_NUM_CTX` | The context window Tripwire asks Ollama for, in tokens. Default 16384. A bigger window needs more memory. |
 | `TRIPWIRE_DATABASE_URL` | Moves the dashboard's SQLite file. Default `file:./.tripwire/tripwire.db`. |
 | `TRIPWIRE_SECRET_KEY` | The key that encrypts secrets saved in Settings. Leave it empty and Tripwire makes a random one in `.tripwire/secret.key`. |
 | `TRIPWIRE_TEST_ACCOUNTS` | Test accounts as a JSON list. |

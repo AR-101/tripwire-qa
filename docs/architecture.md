@@ -20,6 +20,8 @@ flowchart LR
   Reviewer -.-> Target
 ```
 
+Since 0.2.0 one more step sits between the board and the verdict: the [challenge round](challenge.md). A Skeptic attacks each serious bug, a Defender answers, the Reviewer re-runs it and judges, and code decides whether it counts. A [user crowd](crowd.md) is a different kind of run with no Lead at all.
+
 Three rules shape everything:
 
 - The Lead never tests. In App mode it has no browser tool at all.
@@ -59,6 +61,10 @@ Outside `packages/`:
 | `team.ts` | The App mode team: agent catalogue, model plan, the Lead's tools, queue, verdict check, compile |
 | `tools/` | The tools registry, browser session and tools, egress proxy, layout check, HTTP and crawl, board tools, REA |
 | `board.ts`, `board-merge.ts` | Run folders and the findings board |
+| `arena/` | Seeded dealing of tester cards, the rubrics and their rules, card statistics, the cost estimate |
+| `challenge.ts` | The bug challenge round: attacks, answers, rulings, and the verdict rule for bugs that were never challenged |
+| `crowd.ts` | The user crowd: goals and milestones, outcomes, the funnel, base against head |
+| `fix-arena.ts` | The Fix Guide arena for Critical bugs |
 | `report.ts`, `reporting.ts`, `bugfile.ts`, `clips.ts`, `pdf.ts`, `pack.ts` | Reports, bug files, clips, PDF, handoff zip |
 | `pr/` | Read-only git, change classification and planning, builds, PR comment, the PR flow |
 | `tickets/`, `mcp/` | The push engine, Jira and MCP sinks, the ledger, the MCP client |
@@ -75,6 +81,7 @@ tripwire-runs/
   <id>/
     run.json              project, mode, kind, target, status, verdict, cost, models
     board.jsonl           the findings board (append-only)
+    challenges.jsonl      the challenge round: every attack, answer and ruling (append-only)
     events.jsonl          the event stream (App mode)
     steps.jsonl           every tool call with its input, output and timing (App mode)
     plan.md, plan.json    the Lead's test plan
@@ -86,6 +93,8 @@ tripwire-runs/
     report.md             the Report agent's write-up
     report.html           the full report
     report.pdf            the same, for sending
+    crowd.json            crowd runs only: every user, the counts, the funnel, where users stopped
+    fix-arena.json        runs with a Fix Guide arena: proposals, attacks, totals, the winner
     change-impact.json, change-impact.md, pr-builds.json, pr-comment.md, pr-result.json   PR runs only
 ```
 
@@ -109,7 +118,7 @@ Ids are `F-001`, `F-002` and so on.
 
 ### `events.jsonl`
 
-App mode appends one event per line: `run.started`, `agent.spawn`, `agent.status`, `llm` (tokens and cost), `tool`, `plan`, `agent.request`, `agent.define`, `agent.message`, `agent.stop`, `model.fallback`, `agent.done`, `compile`, `report.built`, `run.finished`.
+App mode appends one event per line: `run.started`, `agent.spawn`, `agent.status`, `llm` (tokens and cost), `tool`, `plan`, `agent.request`, `agent.define`, `agent.message`, `agent.stop`, `model.fallback`, `agent.done`, `compile`, `report.built`, `run.finished`. The 0.2.0 features add `challenge.started`, `challenge.finished`, `challenge.warning`, `crowd.dealt`, `crowd.started`, `crowd.user`, `fixarena.started` and `fixarena.done`.
 
 The dashboard streams `events.jsonl`, `board.jsonl` and `run.json` to the browser as Server-Sent Events. Each message carries a byte cursor, so a reconnecting browser resumes where it left off. Replay reads the same files, which is why a replay matches the live view. Claude Code runs have no `events.jsonl`, so the dashboard shows their board and report but not step-by-step activity.
 
@@ -135,8 +144,10 @@ Tools are defined with a name, a description and a zod schema (`tools/registry.t
 | Browser | `browser.open`, `goto`, `click`, `fill`, `select`, `hover`, `press`, `scroll`, `snapshot`, `screenshot`, `console`, `network`, `setNetwork`, plus `layout.check` and `a11y.scan` |
 | Network | `api.request`, `crawl.sitemap`, `perf.lighthouse` |
 | Board | `findings.post`, `findings.list`, `findings.review`, `evidence.attach`, `test.saveCase` |
+| Challenge round | `findings.attack` (Skeptic), `findings.defend` (Defender), `findings.judge` (Reviewer), `findings.challenge` (read the exchange) |
+| Crowd users only | `crowd.done`, `crowd.give_up` |
 | REA (Recon only) | `rea.inspect_page`, `rea.analyze_bundle` |
-| Lead only | `plan.write`, `agent.spawn`, `agent.wait`, `agent.message`, `agent.stop`, `agent.define`, `board.read`, `coverage.update`, `budget.status` |
+| Lead only | `plan.write`, `agent.spawn`, `agent.spawnCrowd`, `agent.wait`, `agent.message`, `agent.stop`, `agent.define`, `board.read`, `coverage.update`, `budget.status` |
 
 Each agent type gets a fixed subset, set in `AGENT_TYPES` in `team.ts`. Each agent also gets its own browser session, with video and a Playwright trace recorded, all traffic sent through the egress proxy.
 
@@ -146,19 +157,28 @@ Each type has a tier, strong or cheap, which maps to a model through the model p
 
 `Team` runs the show: it starts the Lead, queues spawned agents (4 at once by default, 25 in total), tracks cost, refuses new agents at 85% of the budget, and compiles at the end. A PR run adds a Change Impact step before the Lead and a change plan that limits which types can start.
 
+Three things in `Team` are new in 0.2.0:
+
+- **The challenge round** (`challengeAll`). After the Lead finishes and before the verdict, every bug that owes a challenge gets one, in batches of four findings: a Skeptic, a Defender on the finder's playbook, then a Reviewer as judge. The Lead cannot spawn a Skeptic. See [Bug challenge round](challenge.md).
+- **Tester cards** (`spawnCrowd`, the Lead's `agent.spawnCrowd` tool). Several testers share one scope and each is dealt a persona, a tour and a technique from a seed. The persona is set on the agent's browser session before it opens. See [Tester cards](tester-cards.md).
+- **Crowd runs** (`startCrowd`). No Lead. Tripwire deals a persona to each simulated user, checks milestones against the page after every action and counts the outcomes in code. See [User crowd](crowd.md).
+
+An opt-in fourth, the [Fix Guide arena](fix-guide-arena.md) (`fixArenas`), runs after the report is written.
+
 In Claude Code mode there is no runner. The session is the Lead, the sub-agents in `.claude/agents/` are the team, the Playwright MCP server is the browser, and the `tripwire` CLI gives them the same board, guard and report builder.
 
 ## How the verdict is computed
 
 The Lead proposes a verdict. Code has the last word (`checkVerdict` in `team.ts`, `prVerdict` in `pr/change.ts`).
 
-For full and smoke runs, from the confirmed bugs on the board (duplicates excluded):
+For full and smoke runs, from the confirmed bugs on the board (duplicates excluded). With the challenge round on, a bug that needed a challenge and never got one is not confirmed:
 
 | Board state | Result |
 |---|---|
 | A confirmed Critical bug | Not ready, whatever the Lead said |
 | A confirmed High bug and the Lead said Ready | Ready with risks |
 | The Lead did not finish | Incomplete (Not ready if a Critical is already confirmed) |
+| A Critical or High bug was never challenged | Incomplete (Not ready if a Critical is already confirmed) |
 | Otherwise | The Lead's verdict stands |
 
 For PR runs only new bugs count. A bug the Reviewer reproduced on the base build is listed but ignored:
@@ -170,4 +190,4 @@ For PR runs only new bugs count. A bug the Reviewer reproduced on the base build
 | Only new Medium or Low bugs | WARN |
 | No new bugs | PASS |
 
-Every change Tripwire makes to the Lead's verdict is written into the report as a note. After the verdict, the Report agent writes `report.md` and a fix guide per bug, then code renders the bug files, clips, `report.html` and `report.pdf` from the board itself. In Claude Code mode, PR verdicts go through the same `prVerdict` when `tripwire pr finish` runs. For other Claude Code runs the Lead applies the playbook's rules and records the verdict with `tripwire run finish`.
+Every change Tripwire makes to the Lead's verdict is written into the report as a note. After the verdict, the Report agent writes `report.md` and a fix guide per bug, then code renders the bug files, clips, `report.html` and `report.pdf` from the board itself. In Claude Code mode, PR verdicts go through the same `prVerdict` when `tripwire pr finish` runs. For other Claude Code runs the Lead applies the playbook's rules and records the verdict with `tripwire run finish`, which applies the never-challenged rule in code (`verdictAfterChallenge` in `challenge.ts`). Crowd runs have no verdict of this kind: their headline is a count, like "5 of 8 reached the goal".

@@ -16,15 +16,22 @@
 
 <p align="center"><img src="docs/media/demo.gif" alt="A Tripwire run replaying on the QA Floor: agents take their desks, test the demo app, and a confirmed bug trips the wire. Then the report and one bug with its evidence." width="860"></p>
 
-Tripwire QA runs on your computer. You point it at a web app you are allowed to test. A Lead agent plans the work and hands it to a team of specialist agents. They use the app through a real browser, write down what breaks, and attach the proof. A Reviewer re-runs every bug before it counts.
+Tripwire QA runs on your computer. You point it at a web app you are allowed to test. A Lead agent plans the work and hands it to a team of specialist agents. They use the app through a real browser, write down what breaks, and attach the proof. A serious bug has to survive a challenge before it counts: a Skeptic attacks it and a Reviewer re-runs it.
 
 ## What it does
 
 - **Tests like a team, not a script.** A Lead plans, then assigns Recon, Smoke, Functional, End-to-end, Exploratory, Forms, Payments, API, Cross-browser, Usability and accessibility, Performance, Security hygiene and Regression agents. Each one works from a playbook you can read and edit.
 - **Proves every bug.** No evidence, no bug. Each one comes with screenshots, a short video clip, steps to reproduce, expected and actual results, and a Fix Guide that says where to look and how to retest.
-- **Checks its own work.** The Reviewer reproduces each bug before it is confirmed. Duplicates are merged. The verdict is computed in code from confirmed bugs.
+- **Checks its own work.** Every Critical and High bug goes through a challenge round: a Skeptic attacks it, a Defender answers with fresh evidence, and the Reviewer re-runs it and scores it on a written rubric. Code decides from the scores, so no model gets to just say "confirmed". Duplicates are merged. The verdict is computed in code from confirmed bugs.
 - **Tests pull requests.** It reads the diff, sends only the agents the change needs, re-checks every bug on the base branch so old bugs do not fail your PR, and posts PASS, WARN or FAIL as a comment and a check.
 - **Stays on your machine.** Runs, evidence and reports are local files. The only traffic that leaves is to the site under test and the AI provider you picked.
+
+## New in 0.2
+
+- **[Bug challenge round](docs/challenge.md).** Serious bugs must survive an attack and a fresh reproduction before they count. A bug that never got its challenge cannot leave a run Ready.
+- **[Tester cards](docs/tester-cards.md).** Several testers share one scope, and each is dealt a different persona, tour and technique. The persona changes the real browser: screen, touch, network speed.
+- **[User crowd](docs/crowd.md).** Simulated users with different personas try one goal, and code counts who made it, who gave up and where. Try `pnpm tripwire crowd --dry-run` to see the personas and the cost estimate before spending anything.
+- **[Fix Guide arena](docs/fix-guide-arena.md).** Opt-in, for Critical bugs: three fix proposals attack each other and the best one becomes the Fix Guide.
 
 ## How it works
 
@@ -142,7 +149,8 @@ The full picture: [docs/safety-and-privacy.md](docs/safety-and-privacy.md).
 - [Dashboard tour](docs/dashboard.md)
 - [Configuration reference](docs/configuration.md)
 - [Jira, MCP trackers and chat](docs/integrations.md)
-- [Design notes for what is next](docs/design/crowd-and-challenge.md): a user crowd, tester cards and a bug challenge round.
+- [Bug challenge round](docs/challenge.md), [tester cards](docs/tester-cards.md), [user crowd](docs/crowd.md) and [Fix Guide arena](docs/fix-guide-arena.md)
+- [The design note behind 0.2](docs/design/crowd-and-challenge.md), with what changed on the way to code
 
 ## Credits
 

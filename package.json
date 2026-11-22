@@ -1,6 +1,6 @@
 {
   "name": "tripwire-qa",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "An AI QA team that tests your product, tries to break it, and proves every bug it finds.",

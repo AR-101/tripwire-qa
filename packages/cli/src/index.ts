@@ -571,8 +571,10 @@ async function main() {
           const rec = existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) as { ended: "done" | "gave_up" | "out_of_patience"; text: string; urls: string[]; steps: number; evidence: string[] } : undefined;
           // Milestones by address are checked here against the pages the user reported. Text milestones cannot be checked in this mode.
           const seen = rec ? plan.goal.milestones.filter((m) => m.url && !m.text && rec.urls.some((x) => core.milestoneHit(m, x, ""))).map((m) => m.name) : [];
+          // When the goal's last milestone checks page text, this mode cannot verify it, so "reached" falls back to the user's claim (verified: null).
+          const checkable = plan.goal.milestones.at(-1)?.text ? { ...plan.goal, milestones: [] } : plan.goal;
           const { outcome, verified } = rec
-            ? core.outcomeOf({ said: rec.ended === "out_of_patience" ? undefined : rec.ended, status: rec.ended === "out_of_patience" ? "out_of_steps" : "done", goal: plan.goal, milestones: seen })
+            ? core.outcomeOf({ said: rec.ended === "out_of_patience" ? undefined : rec.ended, status: rec.ended === "out_of_patience" ? "out_of_steps" : "done", goal: checkable, milestones: seen })
             : { outcome: "error" as const, verified: false };
           const prof = u.profile as { viewport?: string; touch?: boolean; keyboardOnly?: boolean };
           return {

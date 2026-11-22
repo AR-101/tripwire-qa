@@ -11,12 +11,21 @@ A playbook is a Markdown file that tells one kind of agent how to do its job: wh
 | `smoke.md`, `functional.md`, `regression.md`, `end-to-end.md`, `exploratory.md` | The core testers |
 | `usability-accessibility.md`, `cross-browser.md`, `forms.md`, `payments.md`, `api.md`, `performance.md`, `security-hygiene.md` | The specialists |
 | `reviewer.md`, `report.md` | Confirming bugs, and writing the report |
+| `skeptic.md` | The Skeptic, who attacks serious bugs in the [challenge round](challenge.md) |
+| `crowd-user.md` | One simulated user in a [user crowd](crowd.md). Not a tester: it files nothing. |
 | `_shared-rules.md` | Hard limits, severity and priority guides, the findings board rules. Every agent gets it. |
 | `_tools.md` | The tool reference, with the Claude Code equivalent of each tool |
 | `bug-report-format.md` | The shape of a bug report |
+| `cards.json` | The personas, tours and techniques that [tester cards](tester-cards.md) and crowds are dealt from |
 | `custom/` | Custom playbooks, written by you or by the Lead |
 
-Files that start with `_`, plus `bug-report-format.md`, are shared material, not agents.
+Files that start with `_`, plus `bug-report-format.md`, are shared material, not agents. `cards.json` is data, not a playbook.
+
+Tripwire starts the Skeptic and crowd users itself. The Lead cannot spawn either.
+
+### Projects without a `playbooks/` folder
+
+A project made with `tripwire init` has no `playbooks/` folder, and it does not need one. App mode looks in the project's `playbooks/` first and falls back, file by file, to the playbooks that ship with Tripwire. The same goes for `cards.json`. So you can copy just the one playbook you want to change into your project and leave the rest alone.
 
 ## The required sections
 
@@ -130,9 +139,11 @@ Each built-in type has a default tier and a default step budget (tool calls). Th
 | payments | cheap | 50 |
 | forms | cheap | 50 |
 | security-hygiene | cheap | 25 |
+| skeptic | cheap | 25 (in a challenge round: 8 plus 6 per finding) |
+| crowd-user | cheap | its persona's patience (25 when the persona sets none) |
 
 Outside this table: the Lead runs on the `lead` model with 120 steps, Change Impact runs on the strong tier with 30 steps, and the Report agent runs on the cheap tier.
 
 In App mode a tier maps to a model through `models` in `tripwire.config.ts` (see [App mode](app-mode.md)). In Claude Code mode, strong-tier sub-agents use your session's model and cheap-tier ones use Haiku. Custom sub-agents made by `pnpm sync-agents` use Haiku.
 
-Tools are also set per type, in code. Only Recon gets the REA tools. Only the Lead and the Reviewer can review a finding. The API agent has no browser. A playbook can ask for a tool, but it only gets what its type allows.
+Tools are also set per type, in code. Only Recon gets the REA tools. Only the Lead and the Reviewer can review a finding. Only a Reviewer can judge a challenge, and the Skeptic can attack but never post, defend or judge. The API agent has no browser. A playbook can ask for a tool, but it only gets what its type allows.

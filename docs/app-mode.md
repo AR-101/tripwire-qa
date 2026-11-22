@@ -60,7 +60,7 @@ Each agent type runs on a tier. The tier decides which model it gets.
 | `lead` | strong unless you set `models.lead` | The Lead |
 | `strong` | strong | recon, exploratory, change-impact |
 | `reviewer` | its own slot | reviewer |
-| `cheap` | cheap | smoke, functional, regression, end-to-end, usability-accessibility, cross-browser, api, performance, payments, forms, security-hygiene, report |
+| `cheap` | cheap | smoke, functional, regression, end-to-end, usability-accessibility, cross-browser, api, performance, payments, forms, security-hygiene, report, skeptic, crowd users |
 
 How the models are picked when you set nothing:
 
@@ -98,13 +98,13 @@ A switch shows in the run output as `switched model A -> B`.
 
 Every run has a dollar cap: `--budget`, else `budgetUsd` in the config, else 5.
 
-- At 85% of the budget the Lead can start no new agents. It is told to compile with what it has and to list what was not covered.
+- At 85% of the budget the Lead can start no new agents. It is told to compile with what it has and to list what was not covered. That leaves room for the [challenge round](challenge.md) and the report: the round's own agents keep going until the budget is spent.
 - At 100% every agent stops with status `budget`.
 
 Tripwire counts tokens from each provider reply and prices them from its own table. Two things to know:
 
 - Ollama always costs 0.
-- A model that is not in the price table is tracked in tokens but adds 0 dollars, so the cap cannot stop it. Check your provider's bill when you use one.
+- A model that is not in the price table is tracked in tokens but adds 0 dollars, so the cap cannot stop it. Check your provider's bill when you use one. A [user crowd](crowd.md) refuses to start on an unpriced model unless you pass `--allow-unpriced`.
 
 ## Concurrency and team size
 
@@ -128,12 +128,14 @@ pnpm tripwire run --fail-on risks --json > result.json
 
 | Option | Meaning |
 |---|---|
-| `--kind full\|smoke` | `full` is the default. `smoke` is a small Recon, the main journey, a review of anything serious, then the report. |
+| `--kind full\|smoke` | `full` is the default. `smoke` is a small Recon, the main journey, then the report. Serious bugs still go through the challenge round. |
 | `--budget N` | Stop spending at N US dollars. |
 | `--concurrency N` | Agents at once. |
 | `--max-agents N` | Most agents in the run. |
 | `--target URL` | One of the targets in `tripwire.config.ts`. Default: the first. |
 | `--fail-on not-ready\|risks\|never` | When to exit 1. See below. |
+| `--challenge serious\|all\|off` | Which bugs must survive the [challenge round](challenge.md) before they count. Default: `challenge` in the config, else `serious` (Critical and High). |
+| `--fix-arena` | Run the [Fix Guide arena](fix-guide-arena.md) for Critical bugs. Needs `repo` in the config. |
 | `--json` | Progress goes to stderr. Stdout gets one JSON result: verdict, bugs, cost, report path. |
 
 `tripwire start` is the same command. Ctrl+C stops every agent and browser, then writes what it has. Servers with `notify.onFinish` get the summary after the run (see [Integrations](integrations.md)).
@@ -150,15 +152,21 @@ pnpm tripwire run --fail-on risks --json > result.json
 
 ## Verdicts, and what "Incomplete" means
 
-The Lead proposes a verdict. Code checks it against the board, so a model cannot wave a release through:
+The Lead proposes a verdict. Code checks it against the board, so a model cannot wave a release through. "Confirmed" has a meaning here: with the [challenge round](challenge.md) on (the default), a Critical or High bug is confirmed only once it has survived a Skeptic's attack and a fresh reproduction. A bug that does not survive moves to Needs review.
 
 - **Ready**: the Lead's call, and only allowed when the board has no confirmed Critical or High bug.
 - **Ready with risks**: the Lead's call, or forced when the Lead said Ready and there is a confirmed High bug.
 - **Not ready**: the Lead's call, or forced when there is a confirmed Critical bug.
-- **Incomplete**: the Lead did not finish. It hit an error, ran out of steps, was stopped or ran out of budget before compiling.
+- **Incomplete**: the Lead did not finish. It hit an error, ran out of steps, was stopped or ran out of budget before compiling. Or a Critical or High bug never got its challenge, because the budget ran out or the run was stopped first. Such a bug is not confirmed, and the run cannot come out Ready.
 
 Incomplete is not a release decision. It means Tripwire cannot vouch for the product either way. The report is still compiled from the board, so bugs found before the stop are kept. If a Critical bug was already confirmed, the verdict is Not ready instead.
 
 A run you stop yourself gets its bug files and `report.html` right away. Build the clips and the PDF later with `pnpm tripwire report`.
 
 PR runs use PASS, WARN, FAIL and INCOMPLETE. See [PR testing](pr-testing.md).
+
+## More ways to run
+
+- **A user crowd**: `pnpm tripwire crowd` sends simulated users with different personas after one goal and counts who made it. No Lead, no bug hunt. See [User crowd](crowd.md).
+- **Tester cards**: the Lead can start several testers on one scope, each with a different persona, tour and technique, using its `agent.spawnCrowd` tool. A persona changes the real browser. See [Tester cards](tester-cards.md).
+- **Test accounts**: `pnpm tripwire accounts` lists the roles and emails Tripwire will use.

@@ -312,7 +312,7 @@ who gets through.
 
 ## When the Lead should use this agent
 The Lead does not spawn you. Tripwire starts crowd users itself in a crowd run
-(`tripwire crowd`), 5 to 50 at a time, each with a different persona dealt
+(`tripwire crowd`), 2 to 50 at a time, each with a different persona dealt
 from a seed.
 
 ## Inputs you will receive

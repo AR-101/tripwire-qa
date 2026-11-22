@@ -49,7 +49,7 @@ ${EXIT_CODES}
 `;
 
 const RUN = `tripwire run [--kind full|smoke] [--budget 5] [--concurrency 4] [--target URL] [--max-agents 25]
-             [--fail-on not-ready|risks|never] [--challenge serious|all|off] [--json]
+             [--fail-on not-ready|risks|never] [--challenge serious|all|off] [--fix-arena] [--json]
   App mode: the whole team tests the target. Keys come from .env. Ctrl+C stops every agent and browser.
   (tripwire start is the same command.)
   --kind        full (default) or smoke
@@ -60,6 +60,8 @@ const RUN = `tripwire run [--kind full|smoke] [--budget 5] [--concurrency 4] [--
                 never: exit 0 whatever the verdict (errors still exit 1)
   --challenge   which bugs must survive the challenge round (a Skeptic attacks, a Defender answers,
                 a Reviewer judges) before they count: serious (default, Critical and High), all, or off
+  --fix-arena   for Critical bugs (at most 3), three fix proposals attack each other and the one left
+                standing becomes the Fix Guide. Needs repo in tripwire.config.ts. About 7 model runs a bug.
   --json        progress goes to stderr; stdout gets one JSON result (verdict, bugs, cost, report)
   After the run, MCP servers with notify.onFinish get the summary.
 

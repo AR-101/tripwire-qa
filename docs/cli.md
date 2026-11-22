@@ -20,6 +20,7 @@ Get going
 Test (App mode: keys come from .env; Claude Code mode needs none)
   run                      the whole team: Lead, testers, Reviewer, report. Ctrl+C stops everything
   pr <number>              test a pull request (or --base B --head H, or --ci in a workflow)
+  crowd                    simulated users with different personas try one goal; code counts who made it
 
 Results
   runs                     every run with its verdict and bug counts
@@ -35,7 +36,9 @@ Tickets and chat
 
 Claude Code mode (run folders)
   run new | current | agent | finish
-  board post | list        the findings board
+  board post | list        the findings board (and the challenge round: attack, defend, judge)
+  accounts                 the project's test accounts
+  cards deal | list        tester cards: one scope, a different persona, tour and technique each
   collect                  move Playwright MCP screenshots and videos into the run
   guard [URL]              the allowlist check the hooks call
 
@@ -56,7 +59,7 @@ Exit codes
 
 ```text
 tripwire run [--kind full|smoke] [--budget 5] [--concurrency 4] [--target URL] [--max-agents 25]
-             [--fail-on not-ready|risks|never] [--json]
+             [--fail-on not-ready|risks|never] [--challenge serious|all|off] [--fix-arena] [--json]
   App mode: the whole team tests the target. Keys come from .env. Ctrl+C stops every agent and browser.
   (tripwire start is the same command.)
   --kind        full (default) or smoke
@@ -65,6 +68,10 @@ tripwire run [--kind full|smoke] [--budget 5] [--concurrency 4] [--target URL] [
   --fail-on     not-ready (default): exit 1 on Not ready or Incomplete
                 risks: also exit 1 on Ready with risks
                 never: exit 0 whatever the verdict (errors still exit 1)
+  --challenge   which bugs must survive the challenge round (a Skeptic attacks, a Defender answers,
+                a Reviewer judges) before they count: serious (default, Critical and High), all, or off
+  --fix-arena   for Critical bugs (at most 3), three fix proposals attack each other and the one left
+                standing becomes the Fix Guide. Needs repo in tripwire.config.ts. About 7 model runs a bug.
   --json        progress goes to stderr; stdout gets one JSON result (verdict, bugs, cost, report)
   After the run, MCP servers with notify.onFinish get the summary.
 
@@ -169,6 +176,18 @@ tripwire notify [runId] --to mcp:NAME [--json]
 ```text
 tripwire board post '<json>' | --file f.json    post or update a finding (validated; no evidence → needs_review)
 tripwire board list [--type bug|observation|needs_review]   the board's latest state
+
+The challenge round (a serious bug only counts once it survives this)
+tripwire board challenge [F-001 ...] [--json]   the claim, the attacks and the answers; with no ids, who still owes what
+tripwire board attack --as skeptic-1 '<json>'   {"findingId","attacks":[{"level":"FATAL|MAJOR|MINOR","title","problem"}]}
+                                                or {"findingId","none":"what you checked"} when nothing is wrong
+tripwire board defend --as <agent id> '<json>'  {"findingId","answers":[{"n":1,"decision":"concede|rebut","answer","evidence":["evidence/x.png"]}]}
+                                                a rebuttal needs fresh evidence
+tripwire board judge --as reviewer-1 '<json>'   {"findingId","reproduced":true,"freshEvidence":[...],"reason",
+                                                 "scores":{"reproduced":0-10,"evidence":0-10,"impact":0-10,"steps":0-10},
+                                                 "rulings":[{"n":1,"state":"rebutted|standing"}]}
+                                                Tripwire's rules decide the outcome from the scores.
+Each takes --file f.json instead of inline JSON.
 ```
 
 ### `collect`
@@ -211,6 +230,51 @@ Checks what a first run trips over and says how to fix each thing: Node version,
 tripwire.config.ts, whether each target answers, whether App mode's models can answer (keys are
 checked for presence only; Ollama is asked which models it has) and the dashboard.
 Costs nothing. Exits 1 when something must be fixed first.
+```
+
+### `accounts`
+
+```text
+tripwire accounts [--json]         the test accounts for this project: roles and emails
+tripwire accounts --for-agents     the same with passwords, for sub-agents in Claude Code mode (they cannot
+                                   read .env). Test accounts only, never real users.
+```
+
+### `cards`
+
+```text
+tripwire cards list                                  the personas, tours and techniques in playbooks/cards.json
+tripwire cards deal [--type exploratory] [--count 3] [--seed S] [--dry-run]
+  Deals tester cards for a crowd: several testers on one scope, each with a different persona,
+  tour and technique. Same seed, same deal. In Claude Code mode it records each card under its
+  agent id in the current run and prints the notes to paste into each sub-agent's prompt.
+  (In App mode the Lead deals with its agent.spawnCrowd tool.)
+```
+
+### `crowd`
+
+```text
+tripwire crowd [--users 8] [--goal "book a court and pay"] [--seed S] [--target URL] [--base-url URL]
+               [--budget 2] [--concurrency 4] [--allow-unpriced] [--dry-run] [--json]
+  A crowd of simulated users, each a different persona (a phone in a hurry, a keyboard-only user,
+  a first-timer...), tries one goal through the real product. Tripwire counts what happened:
+  who reached the goal, who gave up, who got stuck, and where. No Lead and no bug hunt.
+  --users          2 to 50 (default: crowd.users in tripwire.config.ts, else 8)
+  --goal           a goal named in crowd.goals (with milestones Tripwire checks), or any plain words
+  --seed           the same seed deals the same personas in the same order
+  --base-url       also run the same crowd on this build first, then compare: who made it before
+                   and not now. Both URLs must be targets in tripwire.config.ts.
+  --dry-run        print the personas and the cost estimate, spend nothing
+  --allow-unpriced run even when the model has no known price (the dollar budget cannot stop it)
+  The estimate prints before anything is spent. A place where 3 or more users stopped goes to the
+  findings board as needs_review, with their screenshots.
+tripwire crowd compare <base run> <head run> [--json]   compare two crowd runs
+
+Claude Code mode (the session runs the users as sub-agents; Tripwire deals and counts)
+  crowd new [--users 5] [--goal G] [--seed S] [--target URL]   start a crowd run, prints each user's persona
+  crowd record --as user-1 '<json>' | --file f.json            one user's result:
+        {"ended":"done|gave_up|out_of_patience","text":"...","urls":["every page it was on"],"steps":12,"evidence":["evidence/user-1-end.png"]}
+  crowd finish                                                 counts the crowd, writes crowd.json and the report
 ```
 
 ### `browsers`

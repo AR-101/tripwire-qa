@@ -445,7 +445,8 @@ export const browserTools = [
     name: "browser.hover",
     description: "Hover over an element (menus, tooltips).",
     schema: z.object({ target: TargetSchema }),
-    run: async (i, ctx) => { await locate(s(ctx).requirePage(), i.target).hover({ timeout: ACTION_TIMEOUT }); return { hovered: true }; },
+    run: async (i, ctx) => {
+      if (s(ctx).profile?.keyboardOnly) throw new Error("Your persona uses the keyboard only, so it cannot hover. Move focus with browser.press (Tab, Shift+Tab) instead."); await locate(s(ctx).requirePage(), i.target).hover({ timeout: ACTION_TIMEOUT }); return { hovered: true }; },
   }),
   defineTool({
     name: "browser.press",

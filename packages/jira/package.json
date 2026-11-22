@@ -1,6 +1,6 @@
 {
   "name": "@tripwire/jira",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Tripwire QA on Jira Cloud: one issue per bug with attachments, priority from severity, found again by its Tripwire label so a second push files nothing new. Plain fetch, no SDK.",
   "license": "MIT",
   "type": "module",

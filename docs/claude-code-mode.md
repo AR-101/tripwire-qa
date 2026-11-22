@@ -13,6 +13,7 @@ In Claude Code mode your Claude Code session is the Lead. It plans the run, star
 Tripwire, test the demo app
 Tripwire, run a smoke test on http://127.0.0.1:4100
 Tripwire, test PR 42
+Tripwire, run a crowd of 5 users through sign up
 Tripwire, rebuild the report for the last run
 ```
 
@@ -27,10 +28,12 @@ The URL must be a target in `tripwire.config.ts`. The Lead never edits the allow
 3. Runs Smoke as a gate. If Smoke is blocked, the run stops with Not ready.
 4. Starts wave one in parallel: functional, end-to-end, exploratory, usability and accessibility, cross-browser, plus extras the app map justifies.
 5. Reads the board after each agent returns, updates `coverage.md` and fills gaps.
-6. Sends every High or Critical bug to the Reviewer.
+6. Runs the [challenge round](challenge.md) on every Critical or High bug: a Skeptic attacks it, a Defender answers, the Reviewer re-runs it and judges. Only a bug that survives counts as confirmed. With `challenge: "off"` in the config, the Lead sends those bugs to the Reviewer instead.
 7. Starts the Report agent, finishes the run and builds `report.html` and `report.pdf`.
 
 The Lead never tests. It does not call a browser tool itself.
+
+When one explorer would only walk the obvious path, the Lead can deal [tester cards](tester-cards.md) in step 4: several explorers on the same scope, each with a different persona, tour and technique.
 
 ## The skills
 
@@ -40,13 +43,16 @@ They live in `.claude/skills/`.
 |---|---|---|
 | `tripwire-run` | A full or smoke test of an allowed target | "Tripwire, test the demo app" |
 | `tripwire-pr` | A branch or pull request, with a PASS, WARN, FAIL or INCOMPLETE verdict | "Tripwire, test PR 42" |
+| `tripwire-crowd` | A [user crowd](crowd.md): simulated users with different personas try one goal, and Tripwire counts who made it | "Tripwire, run a crowd" |
 | `tripwire-report` | Rebuilding the report or the handoff pack for a finished run | "make the report" |
 
 PR runs have their own page: [PR testing](pr-testing.md).
 
 ## The sub-agents
 
-`.claude/agents/` holds one file per agent type, named `tripwire-<type>.md`: recon, change-impact, smoke, functional, regression, end-to-end, exploratory, usability-accessibility, cross-browser, api, performance, payments, forms, security-hygiene, reviewer and report.
+`.claude/agents/` holds one file per agent type, named `tripwire-<type>.md`: recon, change-impact, smoke, functional, regression, end-to-end, exploratory, usability-accessibility, cross-browser, api, performance, payments, forms, security-hygiene, reviewer, skeptic, crowd-user and report.
+
+Two of them are special. The Skeptic only works in the challenge round. A crowd user is a simulated user, not a tester, and only runs in a crowd.
 
 These files are generated from `playbooks/`. Do not edit them by hand. Edit the playbook, then run `pnpm sync-agents`. See [Playbooks](playbooks.md).
 
@@ -102,9 +108,14 @@ pnpm -s tripwire run finish --verdict "Ready with risks"
 | `run new [--kind full\|smoke\|regression\|pr] [--target URL]` | Makes `tripwire-runs/<id>/`, marks it active and prints the folder. Refuses a target that is off the allowlist. |
 | `run current` | Prints the active run folder. |
 | `run agent ID --type T --status PASS\|FAIL\|BLOCKED\|PARTIAL [--summary S]` | Records a sub-agent's result in `agents/ID.json`, so reports and PR comments say what ran. |
-| `run finish [--verdict V]` | Marks the active run finished and stores the verdict. |
+| `run finish [--verdict V]` | Marks the active run finished and stores the verdict. If a serious bug never got its challenge, the verdict becomes Incomplete and the answer says which bugs to challenge. |
 | `board post '<json>'` or `board post --file f.json` | Posts or updates a finding. A bug with no evidence is stored as `needs_review`. |
 | `board list [--type bug\|observation\|needs_review]` | The board's latest state. |
+| `board challenge [F-001 ...]` | The claim, the attacks and the answers. With no ids: which bugs still owe a challenge. |
+| `board attack`, `board defend`, `board judge` (each with `--as <agent id>`) | The three steps of the [challenge round](challenge.md). Tripwire's rules decide the outcome. |
+| `accounts --for-agents` | The test accounts with their passwords, for sub-agents. They cannot read `.env`. |
+| `cards deal [--type T] [--count N] [--seed S]` | Deals [tester cards](tester-cards.md) and records each one under its agent id. |
+| `crowd new`, `crowd record --as user-N`, `crowd finish` | Start a [crowd](crowd.md) run, record each user's result, count the crowd and build the report. |
 | `collect` | Moves screenshots and videos the browser server saved into the run's `evidence/` folder. |
 | `guard [URL]` | Exit 0 if the URL is allowed, 2 if it is blocked. |
 | `a11y`, `layout`, `http`, `crawl`, `lighthouse`, `net` | Test tools. Every one checks the allowlist first. |
@@ -124,7 +135,9 @@ What you do not get: the per-step activity feed, live cost and the Stop button. 
 ## Limits
 
 - Chromium only. Firefox and WebKit are recorded as "Not run (Mode A)" in coverage. Use [App mode](app-mode.md) for cross-engine runs.
-- No dollar budget. The skill caps the run at 14 sub-agent runs for a full run and 4 for a smoke run instead.
-- Sub-agents read test accounts from `testAccounts` in `tripwire.config.ts`. The password vault that hides passwords from models is an App mode feature. Use throwaway test accounts.
-- The Lead follows its verdict rules from the playbook. PR verdicts are still computed in code by `tripwire pr finish`.
+- No dollar budget. The skill caps the run at 14 sub-agent runs for a full run and 4 for a smoke run instead, not counting the challenge round's own agents.
+- Sub-agents get test accounts from `pnpm -s tripwire accounts --for-agents`, passwords included, because they cannot read `.env`. The password vault that hides passwords from models is an App mode feature. Use throwaway test accounts.
+- The Lead follows its verdict rules from the playbook. Code adds two checks: `tripwire run finish` will not let a run come out Ready while a serious bug still owes its challenge, and PR verdicts are computed by `tripwire pr finish`.
+- Tester cards and crowd personas set the screen size only. Touch, locale and network speed are applied in App mode. Crowd milestones that check page text are not checked in this mode; address milestones are.
+- No Fix Guide arena. That is an App mode option.
 - A wildcard preview target (`https://*-myteam.vercel.app`) is matched by the hook, but the browser server only loads exact origins. For a PR preview in this mode, list the exact preview URL as a target.
