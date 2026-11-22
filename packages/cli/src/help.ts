@@ -35,6 +35,7 @@ Tickets and chat
 Claude Code mode (run folders)
   run new | current | agent | finish
   board post | list        the findings board (and the challenge round: attack, defend, judge)
+  accounts                 the project's test accounts
   cards deal | list        tester cards: one scope, a different persona, tour and technique each
   collect                  move Playwright MCP screenshots and videos into the run
   guard [URL]              the allowlist check the hooks call
@@ -150,6 +151,10 @@ const TOOLS = `Tools (all check the allowlist in tripwire.config.ts; output goes
   net URL [--profile slow-3g|fast-3g|high-latency|offline] [--viewport 375x812] [--label name]
                        load a page on a simulated network: screenshot and timings`;
 
+const ACCOUNTS = `tripwire accounts [--json]         the test accounts for this project: roles and emails
+tripwire accounts --for-agents     the same with passwords, for sub-agents in Claude Code mode (they cannot
+                                   read .env). Test accounts only, never real users.`;
+
 const CARDS = `tripwire cards list                                  the personas, tours and techniques in playbooks/cards.json
 tripwire cards deal [--type exploratory] [--count 3] [--seed S] [--dry-run]
   Deals tester cards for a crowd: several testers on one scope, each with a different persona,
@@ -203,6 +208,6 @@ export const COMMAND_HELP: Record<string, string> = {
   run: RUN, start: RUN, init: INIT, runs: RUNS, report: REPORT, pack: PACK,
   jira: JIRA, tickets: TICKETS, mcp: MCP, notify: NOTIFY, board: BOARD, collect: COLLECT, guard: GUARD,
   a11y: TOOLS, layout: TOOLS, http: TOOLS, crawl: TOOLS, lighthouse: TOOLS, net: TOOLS,
-  doctor: DOCTOR, cards: CARDS, crowd: CROWD, browsers: BROWSERS, providers: PROVIDERS, pr: `${PR_HELP}\n${EXIT_CODES}`,
+  doctor: DOCTOR, accounts: ACCOUNTS, cards: CARDS, crowd: CROWD, browsers: BROWSERS, providers: PROVIDERS, pr: `${PR_HELP}\n${EXIT_CODES}`,
 };
 export const COMMANDS = Object.keys(COMMAND_HELP);

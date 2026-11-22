@@ -462,6 +462,16 @@ async function main() {
       }
       return badSub("board", sub, ["post", "list", "challenge", "attack", "defend", "judge"]);
     }
+    case "accounts": {
+      // Test accounts for the run. The list shows roles and emails. Sub-agents in Claude Code mode
+      // add --for-agents to get the passwords too, because they cannot read .env (and must not).
+      const p = parseArgs(all, { bool: ["for-agents", "json"] }, "accounts");
+      const core = await import("@tripwire/core");
+      const vault = core.Vault.fromConfig(cfg);
+      const list = vault.describe().map((a) => ({ role: a.role, email: a.email, ...(p.bool["for-agents"] ? { password: vault.fill(a.password) } : {}) }));
+      if (!list.length) return out(p.bool.json ? [] : "No test accounts are configured. Add them to TRIPWIRE_TEST_ACCOUNTS in .env (see .env.example), never real users.");
+      return out(p.bool.json || p.bool["for-agents"] ? list : list.map((a) => `${pad(a.role, 16)} ${a.email}`).join("\n"));
+    }
     case "cards": {
       const core = await import("@tripwire/core");
       if (sub === "list") {
