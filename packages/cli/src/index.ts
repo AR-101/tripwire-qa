@@ -278,7 +278,7 @@ async function appRun(root: string, cfg: import("@tripwire/core").TripwireConfig
   const clock = () => { const s = Math.round((Date.now() - t0) / 1000); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
   const line = (who: string, msg: string) => (json ? process.stderr : process.stdout).write(`${clock()}  ${who.padEnd(24)} ${msg}\n`);
   const team = new core.Team({
-    root, cfg, target, kind, challenge,
+    root, cfg, target, kind, challenge, ...(p.bool["fix-arena"] ? { fixArena: true } : {}),
     budgetUsd: numberOpt(p, "budget", { min: 0.01 }), concurrency: numberOpt(p, "concurrency", { min: 1, max: 16, int: true }),
     maxAgents: numberOpt(p, "max-agents", { min: 1, max: 200, int: true }), models,
     onEvent: (e) => {
@@ -293,7 +293,10 @@ async function appRun(root: string, cfg: import("@tripwire/core").TripwireConfig
       else if (e.type === "model.fallback") line(String(e.agentType), `switched model ${e.from} -> ${e.to}`);
       else if (e.type === "challenge.started") line("run", `challenge round: ${(e.findings as string[]).join(", ")} must survive a Skeptic before ${(e.findings as string[]).length === 1 ? "it counts" : "they count"}`);
       else if (e.type === "challenge.finished") line("run", `challenge round done: ${(e.survived as string[]).length} survived, ${(e.failed as string[]).length} thrown out${(e.notChallenged as string[]).length ? `, ${(e.notChallenged as string[]).length} never challenged` : ""}`);
-      else if (e.type === "challenge.warning") line("run", String(e.message));
+      else if (e.type === "challenge.warning" || e.type === "report.warning") line("run", String(e.message));
+      else if (e.type === "fixarena.started") line("run", `Fix Guide arena for ${(e.findings as string[]).join(", ")}: ${e.estimate}`);
+      else if (e.type === "fixarena.done") line("run", `Fix Guide arena ${e.findingId}: ${e.winner ? `won by "${e.winner}"` : "no winner"}. ${String(e.reason).slice(0, 140)}`);
+      else if (e.type === "crowd.dealt") line("run", `dealt ${(e.cards as string[]).length} cards (seed ${e.seed}): ${e.estimate}`);
       else if (e.type === "compile") line("run", `compiling report (verdict ${e.verdict}, ${e.confirmed} confirmed bugs)`);
     },
   });
@@ -362,7 +365,7 @@ async function main() {
     case "run":
     case "start": {
       if (cmd === "start" || sub === undefined || sub.startsWith("--")) {
-        return appRun(root, cfg, parseArgs(all, { bool: ["json"], value: ["kind", "budget", "concurrency", "target", "max-agents", "fail-on", "challenge"] }, cmd));
+        return appRun(root, cfg, parseArgs(all, { bool: ["json", "fix-arena"], value: ["kind", "budget", "concurrency", "target", "max-agents", "fail-on", "challenge"] }, cmd));
       }
       if (sub === "new") {
         const p = parseArgs(rest, { value: ["kind", "target"] }, "run new");

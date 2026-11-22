@@ -50,6 +50,13 @@ export interface TripwireConfig {
    * bug; "off" keeps the single review. Pull request runs use their base-branch check instead.
    */
   challenge?: "serious" | "all" | "off";
+  /** Path to the product's own git repo (read-only). Only the Fix Guide arena uses it outside pull request runs. */
+  repo?: string;
+  /**
+   * The Fix Guide arena: for Critical bugs, three fix proposals attack each other and the one left
+   * standing becomes the Fix Guide. Off by default (about seven extra model runs per bug). Needs `repo`.
+   */
+  fixArena?: boolean;
   /**
    * The user crowd (`tripwire crowd`): goals simulated users chase, each with optional milestones
    * Tripwire checks against the page address or its text, so "reached" is not just a user's claim.

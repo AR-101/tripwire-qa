@@ -5,7 +5,7 @@
 // Sub-agents run in parallel (in-process queue), each with its own browser, and talk
 // to each other only through the findings board and requests to the Lead.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { resolve, join } from "node:path";
 import { z } from "zod";
 import type { TripwireConfig } from "./config.ts";
 import { boardState, postFinding } from "./board.ts";
@@ -22,6 +22,7 @@ import { boardTools } from "./tools/board.ts";
 import { reaTools, reaEnabled, closeRea } from "./tools/rea.ts";
 import { gitTools } from "./pr/git.ts";
 import { cardId, cardLabel, cardNotes, deal, estimate, estimateLine, freshSeed, loadCatalogue, type Card } from "./arena/index.ts";
+import { fixArena, saveFixArena, FIX_ARENA_MAX_BUGS } from "./fix-arena.ts";
 import { crowdLine, milestoneHit, outcomeLabel, outcomeOf, placeOf, resolveGoal, summarize, writeCrowd, type CrowdResult, type CrowdUser } from "./crowd.ts";
 import { challengeBrief, challengeState, challengeSummary, needsChallenge, RUBRIC_TEXT, type ChallengePolicy } from "./challenge.ts";
 import { ChangeImpactOutput, fallbackPlan, planFromImpact, prVerdict, saveChange, type ChangePlan, type ChangeSummary, type PrInfo } from "./pr/change.ts";
@@ -166,6 +167,8 @@ export interface TeamOptions {
   reportPdf?: boolean;
   /** Use this run folder (the PR flow makes it first, because the builds log into it). */
   runDir?: string;
+  /** The Fix Guide arena for Critical bugs (default: the config's `fixArena`, else off). */
+  fixArena?: boolean;
   /** The bug challenge round (default: the config's, else "serious"). Pull request runs keep their base-branch check instead. */
   challenge?: ChallengePolicy;
   /** PR runs: the change, the repo it lives in and the plan (null until Change Impact has mapped it). */
@@ -831,6 +834,32 @@ export class Team {
     return plan;
   }
 
+  // ----- fix guide arena -----
+
+  /** Opt-in: Critical bugs get three competing fix proposals; the survivor replaces the ordinary Fix Guide. */
+  private async fixArenas(confirmed: { id: string; severity?: string; duplicateOf?: string }[]) {
+    if (!(this.opts.fixArena ?? this.opts.cfg.fixArena)) return;
+    const bugs = boardState(this.run.dir).filter((f) => confirmed.some((c) => c.id === f.id) && f.severity === "Critical" && !f.duplicateOf).slice(0, FIX_ARENA_MAX_BUGS);
+    if (!bugs.length) return;
+    const repo = this.opts.pr?.repo ?? (this.opts.cfg.repo ? resolve(this.opts.root, this.opts.cfg.repo) : undefined);
+    if (!repo || !existsSync(join(repo, ".git"))) {
+      this.emit({ type: "report.warning", message: "The Fix Guide arena was asked for but there is no git repo to read. Set `repo` in tripwire.config.ts to the product's source folder. The ordinary Fix Guides were kept." });
+      return;
+    }
+    const est = estimate([{ agents: bugs.length * 7, callsPerAgent: 6, provider: this.models.cheap.provider, model: this.models.cheap.model, inputTokensPerCall: 9000 }]);
+    this.emit({ type: "fixarena.started", findings: bugs.map((b) => b.id), estimate: estimateLine(est) });
+    for (const bug of bugs) {
+      if (this.run.kill.killed || this.run.cost.exhausted) break;
+      try {
+        const rec = await fixArena({ run: this.run, repo, ref: this.opts.pr?.info.headSha ?? "HEAD", proposer: () => this.provider("cheap", "fix-arena"), judge: () => this.provider("reviewer", "fix-arena"), onEvent: this.onAgentEvent }, bug);
+        saveFixArena(this.run.dir, rec);
+        const win = rec.entries.find((e) => e.id === rec.winner);
+        if (win) saveFixGuides(this.run.dir, [{ findingId: bug.id, ...win.proposal }], "reporter");
+        this.emit({ type: "fixarena.done", findingId: bug.id, winner: win?.card ?? null, reason: rec.reason });
+      } catch (e) { this.emit({ type: "report.warning", message: `Fix Guide arena for ${bug.id} did not finish: ${(e as Error).message}` }); }
+    }
+  }
+
   // ----- challenge round -----
 
   /** For the report: what each challenged bug went through. */
@@ -994,6 +1023,7 @@ export class Team {
     mkdirSync(join(this.run.dir, "bugs"), { recursive: true });
     writeFileSync(join(this.run.dir, "report.md"), reportMd);
     if (fixGuides.length) saveFixGuides(this.run.dir, fixGuides, "reporter");
+    if (!killed) await this.fixArenas(confirmed);
     // The report reads the verdict, cost and end time from run.json, so they go in first. The status
     // flips once the report is built, so the dashboard never offers a half-built report.
     const meta = JSON.parse(readFileSync(join(this.run.dir, "run.json"), "utf8"));

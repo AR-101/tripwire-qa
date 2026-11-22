@@ -433,6 +433,7 @@ ${SEVERITIES.map((s) => { const n = bugs.filter((b) => b.finding.severity === s)
     ${g.why ? `<p><b>Why:</b> ${esc(g.why)}</p>` : ""}
     ${g.suggestedChange ? `<p><b>Suggested change:</b> ${esc(g.suggestedChange)}</p>` : ""}
     ${g.retest ? `<p><b>Retest:</b> ${esc(g.retest)}</p>` : ""}
+    ${b.fixArena ? `<p class="src">This guide won a Fix Guide arena against ${b.fixArena.rivals} other proposal${b.fixArena.rivals === 1 ? "" : "s"} (approach: ${esc(b.fixArena.approach)}, ${b.fixArena.score} of 100). ${esc(b.fixArena.reason)}${b.fixArena.survived.length ? ` Attacks it survived: ${esc(b.fixArena.survived.join("; "))}.` : ""}</p>` : ""}
     ${b.guideSource === "agent" ? `<p class="src">From the finder's own hint on the board.</p>` : b.guideSource === "page" ? `<p class="src">No code or network evidence points at a file yet, so this guide only names the screen.</p>` : ""}
   </div>
   ${b.status === "Not a bug" ? `<p class="note">Marked not a bug by your team${b.statusReason ? `: ${esc(b.statusReason)}` : "."}</p>` : ""}

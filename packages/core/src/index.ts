@@ -41,3 +41,4 @@ export { reaTools, reaEnabled, reaServer, closeRea, summarizeInspection, REA_PAC
 export * from "./arena/index.ts";
 export * from "./challenge.ts";
 export * from "./crowd.ts";
+export * from "./fix-arena.ts";

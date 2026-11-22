@@ -9,6 +9,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { challengeState, challengeSummary, type ChallengePolicy } from "./challenge.ts";
 import { agentCards } from "./arena/card-stats.ts";
+import { readFixArena } from "./fix-arena.ts";
 import { join } from "node:path";
 import { boardState } from "./board.ts";
 import { evidenceMoments, readClips, type Clip } from "./clips.ts";
@@ -246,6 +247,8 @@ export interface BugContext {
   likelyCause?: string;
   /** Tickets filed for this bug (tripwire-runs/tickets.json), from any run of the project. */
   tickets: { system: string; key: string; url?: string }[];
+  /** The Fix Guide arena this bug's guide won, when the run had one. */
+  fixArena?: { approach: string; score: number; rivals: number; survived: string[]; reason: string };
   /** The challenge round this bug survived, when the run had one. */
   challenge?: { score: number; reason: string; judgedBy?: string; beaten: { level: string; title: string; answer?: string }[]; conceded: { level: string; title: string }[]; noAttacks?: string };
 }
@@ -278,6 +281,7 @@ export function collectBugs(dir: string, opts: { feedback?: Feedback; clips?: Cl
   const owed = new Set(challengeSummary(dir, policy).notChallenged);
   const rounds = challengeState(dir);
   const held = agentCards(dir);
+  const arenas = readFixArena(dir);
   return board.filter((f) => f.type === "bug" && !f.duplicateOf && !owed.has(f.id)).sort(bugOrder).map((f) => {
     const round = rounds.get(f.id);
     const duplicates = board.filter((d) => d.duplicateOf === f.id);
@@ -306,6 +310,7 @@ export function collectBugs(dir: string, opts: { feedback?: Feedback; clips?: Cl
       traces: mine,
       guide, guideSource: source, likelyCause,
       tickets: (links[f.hash] ?? []).map((l) => ({ system: l.system, key: l.key, url: l.url && /^https?:\/\//.test(l.url) ? l.url : undefined })),
+      ...(() => { const a = arenas[f.id]; const w = a?.entries.find((e) => e.id === a.winner); return w ? { fixArena: { approach: w.card, score: w.total, rivals: a.entries.length - 1, survived: w.survived, reason: a.reason } } : {}; })(),
       ...(round?.outcome?.survived ? { challenge: {
         score: round.outcome.total, reason: round.outcome.reason, judgedBy: round.judgedBy ? agentName(round.judgedBy) : undefined, noAttacks: round.noAttacks,
         beaten: round.attacks.filter((a) => a.state === "rebutted").map((a) => ({ level: a.level, title: a.title, answer: a.answer })),
@@ -368,6 +373,7 @@ export function renderBugFile(b: BugContext): string {
   if (g.why) out.push(`**Why:** ${g.why}`);
   if (g.suggestedChange) out.push(`**Suggested change:** ${g.suggestedChange}`);
   if (g.retest) out.push(`**Retest:** ${g.retest}`);
+  if (b.fixArena) out.push("", `_This guide won a Fix Guide arena against ${b.fixArena.rivals} other proposal${b.fixArena.rivals === 1 ? "" : "s"} (approach: ${b.fixArena.approach}, ${b.fixArena.score} of 100). ${line(b.fixArena.reason)}${b.fixArena.survived.length ? ` Attacks it survived: ${b.fixArena.survived.map((x) => line(x)).join("; ")}.` : ""}_`);
   if (b.guideSource === "agent") out.push("", "_From the finder's own hint on the board._");
   if (b.guideSource === "page") out.push("", "_No code or network evidence points at a file yet, so this guide only names the screen._");
   out.push("", "---", FOOTER, "");
