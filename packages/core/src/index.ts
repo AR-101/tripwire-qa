@@ -38,3 +38,4 @@ export { preparePr, savePlanFromImpact, saveFallbackPlan, compileModeA, finishPr
 export * from "./tickets/index.ts";
 export { McpConnection, McpError, withMcp, describeServer, checkServerConfig, resolveSecretRefs, resultText, type McpServerConfig, type McpCall, type McpTicketMapping, type McpToolInfo, type McpCallResult } from "./mcp/client.ts";
 export { reaTools, reaEnabled, reaServer, closeRea, summarizeInspection, REA_PACKAGE } from "./tools/rea.ts";
+export * from "./arena/index.ts";
