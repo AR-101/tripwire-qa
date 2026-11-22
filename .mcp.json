@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "playwright": { "command": "node", "args": ["scripts/mcp/playwright.mjs"] },
+    "tripwire-rea": { "command": "node", "args": ["scripts/mcp/rea.mjs"] }
+  }
+}

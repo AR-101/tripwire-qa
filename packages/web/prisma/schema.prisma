@@ -1,0 +1,97 @@
+// Tripwire QA dashboard database (SPEC section 13), SQLite by default.
+// Runs, agents, steps, findings and evidence live in the run folder (tripwire-runs/<id>/),
+// and saved regression cases in tripwire-cases.json at the project root,
+// which both modes share. This database holds what a folder cannot: projects, settings,
+// feedback and integrations, plus a Run row that feedback hangs off (written when a run
+// starts here, or when someone marks a finding on any run, Claude Code runs included).
+// Run lists are read from the folders themselves, so Claude Code and CLI runs show up too.
+// Secrets (test accounts, API keys, integration tokens) are stored encrypted (see engine/secrets.ts).
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../generated/prisma"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "ts"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Project {
+  id               String        @id @default(cuid())
+  name             String
+  /// JSON: [{ "url": "...", "env": "staging" | "preview" | "production" }]
+  targets          String
+  environment      String        @default("staging")
+  /// Encrypted JSON: [{ role, email, password }]
+  testAccounts     String?
+  repoUrl          String?
+  /// JSON array of strings
+  criticalFlows    String        @default("[]")
+  requirements     String?
+  budgetUsd        Float?
+  rateLimitPerSecond Int?
+  /// "config" when imported from tripwire.config.ts, "dashboard" when added here
+  source           String        @default("dashboard")
+  noticeAcceptedAt DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  runs             Run[]
+  integrations     Integration[]
+}
+
+model Run {
+  /// Same as the run folder name
+  id         String     @id
+  projectId  String?
+  project    Project?   @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  /// full | smoke | regression | pr
+  kind       String     @default("full")
+  /// app | claude-code
+  mode       String     @default("app")
+  prNumber   Int?
+  baseRef    String?
+  headRef    String?
+  status     String     @default("running")
+  budget     Float?
+  tokensUsed Int        @default(0)
+  costUsd    Float      @default(0)
+  verdict    String?
+  startedAt  DateTime   @default(now())
+  endedAt    DateTime?
+  feedback   Feedback[]
+}
+
+model Feedback {
+  id        String   @id @default(cuid())
+  runId     String
+  run       Run      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  findingId String
+  /// not_a_bug | confirmed
+  verdict   String
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@unique([runId, findingId])
+}
+
+model Setting {
+  key       String   @id
+  /// JSON, encrypted when secret is true
+  value     String
+  secret    Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}
+
+model Integration {
+  id        String   @id @default(cuid())
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// jira | github | mcp
+  kind      String
+  /// Encrypted JSON
+  config    String
+  createdAt DateTime @default(now())
+}

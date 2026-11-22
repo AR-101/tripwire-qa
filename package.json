@@ -1,0 +1,41 @@
+{
+  "name": "tripwire-qa",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "An AI QA team that tests your product, tries to break it, and proves every bug it finds.",
+  "license": "MIT",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "bootstrap": "pnpm install && node scripts/bootstrap.mjs",
+    "check:playbooks": "node scripts/check-playbooks.mjs",
+    "sync-agents": "node scripts/sync-agents.mjs",
+    "tripwire": "tripwire",
+    "demo": "node demo-target/server.js",
+    "demo:pr-lab": "node scripts/pr-lab.mjs",
+    "dashboard": "node packages/web/server.ts",
+    "typecheck": "tsc -p tsconfig.json && pnpm --filter @tripwire/web typecheck",
+    "test": "pnpm --filter @tripwire/core --filter @tripwire/github --filter @tripwire/jira --filter @tripwire/cli test",
+    "demo:jira-lab": "node scripts/jira-lab.mjs"
+  },
+  "devDependencies": {
+    "@playwright/mcp": "0.0.84",
+    "@tripwire/cli": "workspace:*",
+    "@types/node": "24",
+    "rea-agents": "6.8.0",
+    "typescript": "5.9.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/engines",
+      "@prisma/client",
+      "esbuild",
+      "sharp",
+      "@tailwindcss/oxide",
+      "unrs-resolver"
+    ]
+  }
+}

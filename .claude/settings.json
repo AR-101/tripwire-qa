@@ -1,0 +1,35 @@
+{
+  "enabledMcpjsonServers": [
+    "playwright",
+    "tripwire-rea"
+  ],
+  "permissions": {
+    "allow": [
+      "Bash(pnpm -s tripwire:*)",
+      "Bash(pnpm tripwire:*)",
+      "mcp__playwright",
+      "mcp__tripwire-rea"
+    ],
+    "deny": [
+      "Read(./demo-target/ANSWERS.md)",
+      "Read(./demo-target/scripts/verify-bugs.mjs)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Grep(./demo-target/ANSWERS.md)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__playwright__browser_navigate|mcp__playwright__browser_tabs|Bash|WebFetch|Read|Grep|Glob|Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/guard-hook.mjs\"",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

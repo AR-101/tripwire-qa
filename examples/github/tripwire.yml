@@ -1,0 +1,43 @@
+# Tripwire QA on every pull request: copy this to .github/workflows/tripwire.yml.
+#
+# What you need:
+#   - tripwire.config.ts in the repository, with the PR build URLs in targets
+#     (local builds: http://127.0.0.1:<port> for local.prPorts; previews: e.g. https://*-myteam.vercel.app)
+#   - an AI provider key as a repository secret (ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY or XAI_API_KEY)
+#   - test accounts as a secret (TRIPWIRE_TEST_ACCOUNTS), never real users
+#
+# It runs on pull_request, never pull_request_target, so code from a fork never sees your secrets.
+# On a fork's PR GitHub hands out a read-only token and no secrets, so Tripwire cannot run there.
+name: Tripwire QA
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write   # the PR comment
+  checks: write          # the Tripwire QA check run
+
+concurrency:
+  group: tripwire-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  qa:
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      TRIPWIRE_TEST_ACCOUNTS: ${{ secrets.TRIPWIRE_TEST_ACCOUNTS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # both the base and the head commits, for the diff and the base build
+
+      # OWNER is the GitHub account that publishes Tripwire QA.
+      - uses: OWNER/tripwire-qa@v0
+        with:
+          budget: "5"
+          fail-on: fail

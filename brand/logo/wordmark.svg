@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 316 80" fill="none" role="img" aria-label="Tripwire QA">
+  <g transform="translate(8 8)">
+    <rect width="64" height="64" rx="16" fill="#0E1116"/>
+    <rect x="9" y="22" width="6" height="24" rx="3" fill="#3A414D"/>
+    <rect x="49" y="22" width="6" height="24" rx="3" fill="#3A414D"/>
+    <path d="M15 27 L27 27 L32 37 L37 27 L49 27" stroke="#FF9F1C" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="12" cy="27" r="3.2" fill="#FF9F1C"/><circle cx="52" cy="27" r="3.2" fill="#FF9F1C"/>
+    <path d="M32 42 l2.6 4.4 l-2.6 4.4 l-2.6 -4.4 z" fill="#FFD27A"/>
+  </g>
+  <text x="88" y="52" font-family="Poppins, 'Segoe UI', sans-serif" font-weight="600" font-size="38" letter-spacing="-1" fill="#0E1116">tripwire</text>
+  <rect x="250" y="24" width="48" height="30" rx="8" fill="#FF9F1C"/>
+  <text x="274" y="45" text-anchor="middle" font-family="Poppins, 'Segoe UI', sans-serif" font-weight="700" font-size="17" fill="#0E1116">QA</text>
+</svg>

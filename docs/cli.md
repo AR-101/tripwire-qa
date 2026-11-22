@@ -1,0 +1,263 @@
+# CLI reference
+
+Generated from `packages/cli/src/help.ts` by `node scripts/gen-cli-docs.mjs`. Do not edit by hand.
+
+From the repository, run commands as `pnpm tripwire <command>`. The same text is printed by
+`tripwire help <command>` and `tripwire <command> --help`.
+
+## Overview
+
+```text
+tripwire <command> [options]
+Run `tripwire help <command>` or `tripwire <command> --help` for a command's options.
+
+Get going
+  init                     a starter tripwire.config.ts and .gitignore lines (never overwrites)
+  doctor                   checks Node, the browser, your config, targets and models, with a fix for each
+  providers [check]        which AI providers have keys, and a quick check of each
+  browsers [install]       which browser engines are installed
+
+Test (App mode: keys come from .env; Claude Code mode needs none)
+  run                      the whole team: Lead, testers, Reviewer, report. Ctrl+C stops everything
+  pr <number>              test a pull request (or --base B --head H, or --ci in a workflow)
+
+Results
+  runs                     every run with its verdict and bug counts
+  report [runId]           bug files, clips, report.html and report.pdf
+  pack [runId]             developer handoff zip
+
+Tickets and chat
+  jira check               is Jira set up? (writes nothing)
+  jira push [runId]        one Jira issue per confirmed bug, screenshots attached, never twice
+  tickets push [runId]     the same push to any tracker: --to jira or --to mcp:NAME
+  mcp list | mcp tools     the MCP servers in tripwire.config.ts and their tools
+  notify [runId]           post the run summary through an MCP server (Slack and friends)
+
+Claude Code mode (run folders)
+  run new | current | agent | finish
+  board post | list        the findings board
+  collect                  move Playwright MCP screenshots and videos into the run
+  guard [URL]              the allowlist check the hooks call
+
+Tools (every one checks the allowlist)
+  a11y, layout, http, crawl, lighthouse, net
+
+  --version                the tripwire version
+
+Exit codes
+  0  OK
+  1  FAIL, Not ready, Incomplete, or an error (a bad option, a missing key...)
+  2  blocked by the allowlist in tripwire.config.ts
+```
+
+## Commands
+
+### `run`, `start`
+
+```text
+tripwire run [--kind full|smoke] [--budget 5] [--concurrency 4] [--target URL] [--max-agents 25]
+             [--fail-on not-ready|risks|never] [--json]
+  App mode: the whole team tests the target. Keys come from .env. Ctrl+C stops every agent and browser.
+  (tripwire start is the same command.)
+  --kind        full (default) or smoke
+  --budget      stop spending at this many US dollars (default: budgetUsd in tripwire.config.ts)
+  --target      one of the targets in tripwire.config.ts (default: the first)
+  --fail-on     not-ready (default): exit 1 on Not ready or Incomplete
+                risks: also exit 1 on Ready with risks
+                never: exit 0 whatever the verdict (errors still exit 1)
+  --json        progress goes to stderr; stdout gets one JSON result (verdict, bugs, cost, report)
+  After the run, MCP servers with notify.onFinish get the summary.
+
+Claude Code mode (the session is the Lead)
+  run new [--kind full|smoke|regression|pr] [--target URL]   start a run, prints its folder
+  run current                                               print the active run folder
+  run agent ID --type T --status PASS|FAIL|BLOCKED|PARTIAL [--summary S]
+                                                            record a sub-agent's result
+  run finish [--verdict V]                                  mark the active run finished
+
+Exit codes
+  0  OK
+  1  FAIL, Not ready, Incomplete, or an error (a bad option, a missing key...)
+  2  blocked by the allowlist in tripwire.config.ts
+```
+
+### `init`
+
+```text
+tripwire init [--name NAME] [--target URL] [--env staging|preview|production]
+  Writes tripwire.config.ts in this folder with one target, and adds tripwire-runs/, evidence/,
+  .tripwire/ and .env to .gitignore. It never overwrites: an existing config is left alone.
+  --name     the project's name (default: this folder's name)
+  --target   the URL to test (default http://localhost:3000)
+  --env      what that URL is (default staging). On production the team never pays, deletes or
+             sends messages, and direct API calls are read-only.
+```
+
+### `runs`
+
+```text
+tripwire runs [--json] [--limit 20]
+  Every run in tripwire-runs/, newest first: kind, mode, verdict, bugs by severity, tickets filed.
+```
+
+### `report`
+
+```text
+tripwire report [runId | runDir] [--no-pdf] [--no-clips] [--force] [--json]
+  Brings a run's report up to date: bug clips, bug files, report.html and report.pdf.
+  Uses the active run when no run is given.
+  --force   cut the clips again even if they are current
+  --json    the result as JSON
+```
+
+### `pack`
+
+```text
+tripwire pack [runId | runDir] [--no-traces] [--no-build] [--out file.zip]
+  The developer handoff zip: report, bug files, clips, session videos and traces.
+  --no-traces   leave traces out (they record test-account logins)
+  --no-build    do not bring the report up to date first
+```
+
+### `jira`
+
+```text
+tripwire jira check [--json]
+  Reads only: whose token it is, the project, its issue types and the priority names Tripwire maps to.
+
+tripwire jira push [runId] [--dry-run] [--only new] [--finding F-001]... [--traces] [--json]
+  One Jira issue per confirmed bug, with its screenshots and clip attached, the priority mapped from
+  severity, and a tripwire-<hash> label. A second push files nothing new: bugs already filed are
+  linked, and a push that stopped halfway only finishes the uploads.
+  --dry-run     say what would be filed, file nothing
+  --only new    PR runs: leave out bugs that are already on the base branch
+  --finding     only this bug (repeat for more)
+  --traces      also attach Playwright traces (they record test-account logins)
+
+  Needs JIRA_SITE, JIRA_EMAIL and JIRA_API_TOKEN in .env, and jira.project in tripwire.config.ts.
+```
+
+### `tickets`
+
+```text
+tripwire tickets push [runId] --to jira|mcp:NAME [--dry-run] [--only new] [--finding F-001]... [--traces] [--json]
+  The same push as `tripwire jira push`, to Jira or to an MCP tracker from tripwire.config.ts
+  (mcp.servers.NAME.tickets). MCP trackers get the evidence listed in the ticket, not attached.
+```
+
+### `mcp`
+
+```text
+tripwire mcp list [--json]
+  The MCP servers in tripwire.config.ts: what each runs, and whether it files tickets or posts summaries.
+
+tripwire mcp tools NAME [--json]
+  Starts the server, lists its tools, and suggests argument templates for tickets and notify.
+  MCP servers here are for tickets and run summaries only. Testing agents never get them.
+```
+
+### `notify`
+
+```text
+tripwire notify [runId] --to mcp:NAME [--json]
+  Posts a short run summary (verdict, bug counts, the worst bugs, where the report is) with the
+  server's notify tool. Uses the active run when no run is given.
+```
+
+### `board`
+
+```text
+tripwire board post '<json>' | --file f.json    post or update a finding (validated; no evidence → needs_review)
+tripwire board list [--type bug|observation|needs_review]   the board's latest state
+```
+
+### `collect`
+
+```text
+tripwire collect
+  Moves the screenshots and videos Playwright MCP saved into the active run's evidence folder.
+```
+
+### `guard`
+
+```text
+tripwire guard [URL]
+  Exit 0 if the URL is allowed, 2 if it is blocked. With no URL it reads a Claude Code hook event
+  from stdin and blocks off-allowlist navigation, shell HTTP calls and reads of the demo's answer key.
+```
+
+### `a11y`, `layout`, `http`, `crawl`, `lighthouse`, `net`
+
+```text
+Tools (all check the allowlist in tripwire.config.ts; output goes to the active run when there is one)
+  a11y URL [--viewport 375x812] [--do "fill:Email=x;click:Log in"] [--label name]
+  layout URL [--viewport 375x812] [--do "..."] [--label name]
+                       controls a person cannot reach (cut off, off-screen, covered)
+                       --do steps: fill:Label=value  click:Name  check:Label  uncheck:Label  hover:Name  press:Key  wait:ms  goto:/path
+                       a confirm or prompt is dismissed unless "accept" comes right before the click (never on production)
+  http METHOD URL [--body JSON] [--header "k: v"]... [--save label] [--session NAME]
+                       --session keeps cookies between calls (log in once, then call signed in); values never print
+  crawl URL [--depth 2] [--max 60] [--cookie "sid=..."]
+  lighthouse URL [--desktop] [--label name]      Lighthouse scores and metrics, report saved to the run
+  net URL [--profile slow-3g|fast-3g|high-latency|offline] [--viewport 375x812] [--label name]
+                       load a page on a simulated network: screenshot and timings
+```
+
+### `doctor`
+
+```text
+tripwire doctor [--json]
+Checks what a first run trips over and says how to fix each thing: Node version, Chromium,
+tripwire.config.ts, whether each target answers, whether App mode's models can answer (keys are
+checked for presence only; Ollama is asked which models it has) and the dashboard.
+Costs nothing. Exits 1 when something must be fixed first.
+```
+
+### `browsers`
+
+```text
+tripwire browsers                        which browser engines are installed (chromium, firefox, webkit)
+tripwire browsers install NAME... [--dry-run]   download engines with the pinned Playwright (you run this)
+```
+
+### `providers`
+
+```text
+tripwire providers                       providers that have credentials, with their default models
+tripwire providers check [--provider P] [--model M]
+                                         the same small prompt on each: a tool call and structured JSON
+```
+
+### `pr`
+
+```text
+Branch and pull request runs
+  pr <number> [--repo DIR] [--post] [--budget 5] [--fail-on fail|warn|never] [--keep-builds] [--json]
+                                      App mode: test a GitHub PR end to end (needs GITHUB_TOKEN)
+  pr --base main --head BRANCH [--repo DIR] [--title T]   App mode on two local branches (nothing posted)
+  pr --ci                             inside a GitHub Actions pull_request workflow (posts the comment and check)
+  pr prepare (<number> | --base B --head H) [--repo DIR] [--head-url U] [--base-url U] [--post]
+                                      Claude Code mode, step 1: builds, run folder and change plan
+  pr plan --file impact.json | --fallback
+                                      Claude Code mode: the Change Impact agent's JSON becomes the plan
+                                      (--fallback: it failed, so every critical flow is in scope)
+  pr diff [--path P] | files [--under DIR] [--match "*.ts"] [--ref base] | read PATH [--ref base] | grep TEXT [--ref base]
+                                      read-only git on the active PR run's two commits (secrets are refused)
+  pr finish [--post] [--incomplete] [--verdict V] [--no-pdf] [--keep-builds] [--json]
+                                      verdict from the board, report, PR comment (and check run with --post), stop builds
+  pr stop                             stop the active PR run's builds and remove its worktrees
+
+Exit codes
+  0  OK
+  1  FAIL, Not ready, Incomplete, or an error (a bad option, a missing key...)
+  2  blocked by the allowlist in tripwire.config.ts
+```
+
+## Exit codes
+
+```text
+Exit codes
+  0  OK
+  1  FAIL, Not ready, Incomplete, or an error (a bad option, a missing key...)
+  2  blocked by the allowlist in tripwire.config.ts
+```

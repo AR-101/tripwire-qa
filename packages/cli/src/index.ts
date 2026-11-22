@@ -1,0 +1,632 @@
+// tripwire: the command line for App mode, Claude Code mode (Mode A) and CI.
+// Every command declares its options (args.ts), so a typo is an error with a suggestion,
+// never a run that quietly ignored what was asked.
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { findRoot, loadConfig, checkUrl } from "./config.ts";
+import { newRun, currentRun, postFinding, boardState, collect } from "./run.ts";
+import { a11y, http, crawl, layout } from "./tools.ts";
+import { parseArgs, numberOpt, choiceOpt, nearest, UsageError, type ArgSpec, type Parsed } from "./args.ts";
+import { OVERVIEW, COMMAND_HELP, COMMANDS } from "./help.ts";
+import { doctor, ensureModels, printChecks } from "./doctor.ts";
+
+const VERSION = (() => {
+  try { return String(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version); } catch { return "unknown"; }
+})();
+
+/** A run folder from a path or a run id; the active run when none is given. */
+function runFolder(root: string, arg?: string) {
+  if (!arg) return currentRun(root);
+  for (const c of [resolve(arg), join(root, "tripwire-runs", arg)]) if (existsSync(join(c, "run.json"))) return c;
+  throw new Error(`No run folder at ${arg}. Give a folder in tripwire-runs/ or a run id (see \`tripwire runs\`).`);
+}
+
+const rel = (root: string, p: string) => { const r = relative(root, p); return r && !r.startsWith("..") && !isAbsolute(r) ? r.replaceAll("\\", "/") : p; };
+const out = (x: unknown) => console.log(typeof x === "string" ? x : JSON.stringify(x, null, 2));
+const say = (msg: string) => process.stderr.write(`${msg}\n`);
+const pad = (s: unknown, n: number) => String(s ?? "").padEnd(n);
+
+async function readStdin(): Promise<string> {
+  if (process.stdin.isTTY) return "";
+  let s = "";
+  for await (const c of process.stdin) s += c;
+  return s;
+}
+
+/** In a PR run only the change plan's agents (plus Change Impact, Recon, the Reviewer and the Report agent) may start. */
+function prScopeBlock(root: string, agent: string): string | null {
+  if (!agent.startsWith("tripwire-")) return null;
+  let dir: string;
+  try { dir = currentRun(root); } catch { return null; }
+  try {
+    const run = JSON.parse(readFileSync(join(dir, "run.json"), "utf8"));
+    if (run.kind !== "pr" || run.status === "finished") return null;
+    const change = JSON.parse(readFileSync(join(dir, "change-impact.json"), "utf8"));
+    const type = agent.slice("tripwire-".length);
+    const allowed = change.plan?.allowedTypes ? [...change.plan.allowedTypes, "change-impact", "report"] : ["change-impact", "recon", "report"];
+    return allowed.includes(type) ? null : `${type} is not in this PR's change plan (${allowed.join(", ")}). List what it would cover as uncovered instead.`;
+  } catch { return null; }
+}
+
+/** PreToolUse hook: blocks browser navigation and shell HTTP calls to hosts outside the allowlist. */
+async function guard(url?: string) {
+  const root = findRoot();
+  const cfg = await loadConfig(root);
+  const urls: string[] = [];
+  if (url) urls.push(url);
+  else {
+    const raw = await readStdin();
+    if (!raw) { out("guard: no input"); return; }
+    const ev = JSON.parse(raw);
+    const input = ev.tool_input ?? {};
+    const tool: string = ev.tool_name ?? "";
+    if (tool.startsWith("mcp__playwright__")) {
+      if (input.url) urls.push(input.url);
+    } else if (["Read", "Grep", "Glob"].includes(tool) && !process.env.TRIPWIRE_DEV) {
+      const where = `${input.file_path ?? ""} ${input.path ?? ""} ${input.pattern ?? ""}`;
+      if (/ANSWERS\.md|demo-target/i.test(where)) {
+        process.stderr.write("BLOCKED by Tripwire: agents test the demo app through its UI and API only, never its source or answer key.\n");
+        process.exit(2);
+      }
+    } else if (tool === "Bash") {
+      const cmd: string = input.command ?? "";
+      const startsDemo = /^\s*(node demo-target\/server\.js|pnpm (-s )?demo)\b/.test(cmd);
+      // Tripwire's own PR git reader (read-only, refuses secrets and the answer key) may name demo paths.
+      const prGit = /^\s*pnpm (-s )?tripwire pr (diff|files|read|grep)\b[^;&|`$<>]*$/.test(cmd);
+      if (!process.env.TRIPWIRE_DEV && (/ANSWERS\.md|verify-bugs/i.test(cmd) || (/demo-target/i.test(cmd) && !startsDemo && !prGit))) {
+        process.stderr.write("BLOCKED by Tripwire: agents test the demo app through its UI and API only, never its source or answer key.\n");
+        process.exit(2);
+      }
+      if (/\b(curl|wget|Invoke-WebRequest|iwr|http\s|httpie)\b/i.test(cmd)) {
+        for (const m of cmd.matchAll(/https?:\/\/[^\s'"`]+/g)) urls.push(m[0]);
+      }
+    } else if (tool === "WebFetch") {
+      if (input.url) urls.push(input.url);
+    } else if (tool === "Agent" || tool === "Task") {
+      const blocked = prScopeBlock(root, String(input.subagent_type ?? ""));
+      if (blocked) { process.stderr.write(`BLOCKED by Tripwire: ${blocked}\n`); process.exit(2); }
+    }
+  }
+  for (const u of urls) {
+    let target = u;
+    if (!/^[a-z]+:/i.test(target) && cfg.targets[0]) target = new URL(target, cfg.targets[0].url).href;
+    const r = checkUrl(target, cfg);
+    if (!r.allowed) {
+      process.stderr.write(`BLOCKED by Tripwire: ${r.reason}\n`);
+      process.exit(2);
+    }
+  }
+  if (url) out(`allowed: ${url}`);
+}
+
+/** Opens a page on a simulated network with Tripwire's safety rules; reports timings and saves a screenshot. */
+async function netLoad(root: string, cfg: Awaited<ReturnType<typeof loadConfig>>, url: string, profile: string, viewport: string, label?: string) {
+  const core = await import("@tripwire/core");
+  let dir: string;
+  try { dir = currentRun(root); } catch { throw new Error("Start a run first: tripwire run new"); }
+  const guard = new core.Guard(cfg);
+  const kill = new core.KillSwitch();
+  const rate = new core.RateLimiter();
+  const session = new core.BrowserSession({ agentId: "net", runDir: dir, guard, rate, kill });
+  try {
+    await session.open(new URL(url).origin, "chromium", viewport);
+    const ctx = { agentId: "net", root, runDir: dir, cfg, guard, vault: core.Vault.fromConfig(cfg), rate, kill, browser: session };
+    const set = await core.executeTool(core.browserTools, "browser.setNetwork", { profile }, ctx);
+    if (!set.ok) throw new Error(set.output);
+    session.network = [];
+    const t0 = Date.now();
+    const nav = await session.goto(url);
+    const loadMs = Date.now() - t0;
+    const shot = await session.screenshot(label ?? `${profile}-${viewport}`);
+    const notable = session.network.filter((n) => n.failure || n.blocked || (n.status ?? 0) >= 400 || (n.ms ?? 0) > 1500);
+    return { url: nav.url, status: nav.status, profile, viewport, loadMs, requests: session.network.length, notable: notable.slice(0, 20), screenshot: shot };
+  } finally {
+    await session.close();
+  }
+}
+
+// ---------- tripwire init ----------
+
+const GITIGNORE = ["tripwire-runs/", "evidence/", ".tripwire/", ".env", ".env.*", "!.env.example"];
+
+function initProject(dir: string, p: Parsed) {
+  const file = join(dir, "tripwire.config.ts");
+  const env = choiceOpt(p, "env", ["staging", "preview", "production"] as const, "staging")!;
+  const target = p.val.target ?? "http://localhost:3000";
+  let u: URL;
+  try { u = new URL(target); } catch { throw new UsageError(`--target must be a full URL like https://staging.example.com (got "${target}").`); }
+  if (!/^https?:$/.test(u.protocol)) throw new UsageError(`--target must be http or https (got ${u.protocol}).`);
+  const name = (p.val.name ?? basename(dir)).replace(/[\r\n]/g, " ").trim() || "My product";
+  const lines: string[] = [];
+  if (existsSync(file)) lines.push(`tripwire.config.ts  already here, left as it is`);
+  else {
+    const body = `// Tripwire project config. Both modes read this file, and nothing in it is secret.
+// Only the targets listed here can ever be opened or called.
+export default {
+  name: ${JSON.stringify(name)},
+  targets: [
+    { url: ${JSON.stringify(u.origin)}, env: ${JSON.stringify(env)} },
+  ],
+  // Test accounts only, never real users. Keep them out of this file: put a JSON list in
+  // TRIPWIRE_TEST_ACCOUNTS in .env, like [{"role":"Test User A","email":"...","password":"..."}].
+  testAccounts: "env:TRIPWIRE_TEST_ACCOUNTS",
+  // The flows a release cannot ship without. The Lead plans around them.
+  criticalFlows: ["sign up", "log in"],
+  budgetUsd: 2,
+  rateLimitPerSecond: 5,
+  // Bugs to Jira (JIRA_SITE, JIRA_EMAIL and JIRA_API_TOKEN go in .env):
+  // jira: { project: "QA" },
+};
+`;
+    writeFileSync(file, body);
+    lines.push(`tripwire.config.ts  written: ${u.origin} (${env})`);
+  }
+  const gi = join(dir, ".gitignore");
+  const have = existsSync(gi) ? readFileSync(gi, "utf8").split(/\r?\n/).map((l) => l.trim()) : [];
+  const add = GITIGNORE.filter((l) => !have.includes(l));
+  if (add.length) {
+    const before = existsSync(gi) ? readFileSync(gi, "utf8") : "";
+    appendFileSync(gi, `${before && !before.endsWith("\n") ? "\n" : ""}${before ? "\n" : ""}# Tripwire QA: run folders, evidence, local dashboard state and keys stay on this computer\n${add.join("\n")}\n`);
+    lines.push(`.gitignore          added ${add.join(" ")}`);
+  } else lines.push(`.gitignore          already ignores what Tripwire writes`);
+  lines.push("", "Next: put your provider key in .env (or run in Claude Code: \"Tripwire, test " + u.origin + "\"), then `tripwire run`.");
+  return lines.join("\n");
+}
+
+// ---------- tripwire runs ----------
+
+async function listRuns(root: string, limit: number) {
+  const core = await import("@tripwire/core");
+  const base = core.runsDir(root);
+  if (!existsSync(base)) return [];
+  const ids = readdirSync(base, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(base, d.name, "run.json"))).map((d) => d.name).sort().reverse().slice(0, limit);
+  return ids.map((id) => {
+    const dir = join(base, id);
+    let meta: Record<string, any> = {};
+    try { meta = JSON.parse(readFileSync(join(dir, "run.json"), "utf8")); } catch {}
+    const bugs = boardState(dir).filter((f) => f.type === "bug" && !f.duplicateOf);
+    const sev = Object.fromEntries(["Critical", "High", "Medium", "Low"].map((s) => [s, bugs.filter((b) => b.severity === s).length]));
+    const hashes = new Set(bugs.map((b) => b.hash));
+    const tickets = Object.values(core.readLedger(dir).links).filter((l) => hashes.has(l.hash)).length;
+    return {
+      id, kind: String(meta.kind ?? "full"), mode: meta.mode === "app" ? "app" : "claude-code", status: String(meta.status ?? "running"),
+      verdict: meta.verdict ?? null, project: meta.project ?? null, target: meta.target ?? null, startedAt: meta.startedAt ?? null,
+      bugs: bugs.length, severity: sev, tickets, costUsd: meta.cost?.totalUsd ?? null,
+      pr: meta.pr?.number ? `#${meta.pr.number}` : meta.pr?.head ? `${meta.pr.base}...${meta.pr.head}` : null,
+    };
+  });
+}
+
+// ---------- tickets ----------
+
+const PUSH_SPEC: ArgSpec = { bool: ["dry-run", "traces", "json"], value: ["only", "to"], list: ["finding"] };
+
+function printPush(r: import("@tripwire/core").PushResult, root: string, dir: string) {
+  const verb: Record<string, string> = { created: "filed", linked: "linked", exists: "already filed", "would-create": "would file", failed: "FAILED" };
+  const lines = [`${r.label}, run ${r.runId}${r.dryRun ? " (dry run: nothing filed)" : ""}`];
+  for (const i of r.items) {
+    lines.push(`  ${pad(i.findingId, 6)} ${pad(i.severity ?? "", 9)} ${pad(verb[i.action], 14)} ${pad(i.key ?? "", 10)} ${i.title}`);
+    if (i.attached.length) lines.push(`         attached ${i.attached.join(", ")}`);
+    for (const s of i.skippedFiles) lines.push(`         not attached ${s.path}: ${s.reason}`);
+    for (const n of i.notes) lines.push(`         ${n}`);
+    if (i.error) lines.push(`         ${i.error}`);
+  }
+  if (!r.items.length) lines.push("  no confirmed bugs to file");
+  lines.push(r.dryRun
+    ? `${r.items.filter((i) => i.action === "would-create").length} would be filed, ${r.linked} found on the tracker, ${r.existing} already filed`
+    : `${r.created} filed, ${r.linked} linked, ${r.existing} already filed, ${r.failed} failed. Ledger: ${rel(root, join(dir, "..", "tickets.json"))}`);
+  return lines.join("\n");
+}
+
+async function pushCommand(root: string, cfg: import("@tripwire/core").TripwireConfig, p: Parsed, to: string) {
+  const core = await import("@tripwire/core");
+  const dir = runFolder(root, p.pos[0]);
+  const only = choiceOpt(p, "only", ["new"] as const);
+  const json = !!p.bool.json;
+  const log = json ? say : (m: string) => console.log(m);
+  const opts: import("@tripwire/core").PushOptions = {
+    dryRun: !!p.bool["dry-run"], onlyNew: only === "new", findings: p.list.finding, traces: !!p.bool.traces,
+    feedback: core.readFeedback(dir),
+    onProgress: (i, n, total) => { if (json) say(`${n}/${total} ${i.findingId} ${i.action}${i.key ? ` ${i.key}` : ""}`); },
+  };
+  let res: import("@tripwire/core").PushResult;
+  if (to === "jira") {
+    const s = core.resolveJira(cfg, process.env);
+    opts.maxAttachmentMb = s.maxAttachmentMb;
+    res = await core.pushTickets(dir, core.jiraSink(s), opts);
+  } else {
+    const name = to.replace(/^mcp:/, "");
+    const servers = core.mcpServers(cfg);
+    const server = servers[name];
+    if (!server) {
+      const hint = nearest(name, Object.keys(servers));
+      throw new UsageError(`No MCP server "${name}" in tripwire.config.ts (mcp.servers).${hint ? ` Did you mean ${hint}?` : ""} \`tripwire mcp list\` shows them.`);
+    }
+    res = await core.withMcpSink(name, server, root, (sink) => core.pushTickets(dir, sink, opts));
+  }
+  // Bug files and report.html show the ticket keys, so bring them up to date (report.pdf only if there is one).
+  if (!res.dryRun && (res.created || res.linked)) {
+    const b = await core.buildReport(dir, { clips: false, pdf: existsSync(join(dir, "report.pdf")), feedback: opts.feedback });
+    for (const e of b.errors) say(`report: ${e}`);
+  }
+  if (json) out(res); else log(printPush(res, root, dir));
+  if (res.failed) process.exitCode = 1;
+}
+
+function toTarget(p: Parsed, fallback?: string) {
+  const to = p.val.to ?? fallback;
+  if (!to) throw new UsageError("Say where the tickets go: --to jira, or --to mcp:NAME (an MCP server in tripwire.config.ts).");
+  if (to !== "jira" && !/^mcp:[a-z0-9][a-z0-9_-]*$/i.test(to)) throw new UsageError(`--to is jira or mcp:NAME (got "${to}").`);
+  return to;
+}
+
+// ---------- App mode run ----------
+
+async function appRun(root: string, cfg: import("@tripwire/core").TripwireConfig, p: Parsed) {
+  const core = await import("@tripwire/core");
+  const json = !!p.bool.json;
+  const kind = choiceOpt(p, "kind", ["full", "smoke"] as const, "full")!;
+  const failOn = choiceOpt(p, "fail-on", ["not-ready", "risks", "never"] as const, "not-ready")!;
+  const target = p.val.target ?? cfg.targets[0].url;
+  const r = checkUrl(target, cfg);
+  if (!r.allowed) throw new Error(`BLOCKED: ${r.reason}`);
+  const models = core.resolveModels(cfg);
+  await ensureModels(models);
+  const t0 = Date.now();
+  const clock = () => { const s = Math.round((Date.now() - t0) / 1000); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+  const line = (who: string, msg: string) => (json ? process.stderr : process.stdout).write(`${clock()}  ${who.padEnd(24)} ${msg}\n`);
+  const team = new core.Team({
+    root, cfg, target, kind,
+    budgetUsd: numberOpt(p, "budget", { min: 0.01 }), concurrency: numberOpt(p, "concurrency", { min: 1, max: 16, int: true }),
+    maxAgents: numberOpt(p, "max-agents", { min: 1, max: 200, int: true }), models,
+    onEvent: (e) => {
+      const who = e.agentId ?? "run";
+      if (e.type === "agent.spawn") line(who, `spawned on ${e.model} (${(e.scope as string[]).join(", ")})`);
+      else if (e.type === "agent.done") line(who, `${e.status} after ${e.stepsUsed ?? 0} steps${e.summary ? `: ${String(e.summary).slice(0, 140)}` : e.error ? `: ${String(e.error).slice(0, 140)}` : ""}`);
+      else if (e.type === "tool" && (e.tool === "findings.post" || e.tool === "findings.review" || !e.ok)) line(who, `${e.tool} ${e.ok ? "" : "failed "}${String(e.output).replace(/\s+/g, " ").slice(0, 120)}`);
+      else if (e.type === "tool" && (e.tool === "agent.spawn" || e.tool === "plan.write")) { /* shown by spawn/plan events */ }
+      else if (e.type === "plan") line(who, `plan written: ${e.features} features, ${e.criticalFlows} critical flows`);
+      else if (e.type === "agent.request") line(who, `asks the Lead for: ${e.need}`);
+      else if (e.type === "agent.define") line("lead", `defined custom agent ${e.agentType}`);
+      else if (e.type === "model.fallback") line(String(e.agentType), `switched model ${e.from} -> ${e.to}`);
+      else if (e.type === "compile") line("run", `compiling report (verdict ${e.verdict}, ${e.confirmed} confirmed bugs)`);
+    },
+  });
+  line("run", rel(root, team.run.dir));
+  line("run", `models: lead ${models.lead.provider}:${models.lead.model}, strong ${models.strong.model}, cheap ${models.cheap.model}, reviewer ${models.reviewer.provider}:${models.reviewer.model}`);
+  // Ctrl+C, or SIGTERM from CI cancelling the job: stop every agent and browser, then finish the run folder.
+  const stop = (sig: string) => { line("run", `${sig === "SIGINT" ? "Stop pressed" : `${sig} received`}: stopping every agent and browser`); void team.run.kill.kill(`stopped from the terminal (${sig})`); };
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+  let res: Awaited<ReturnType<typeof team.start>>;
+  try { res = await team.start(); } finally { process.off("SIGINT", stop); process.off("SIGTERM", stop); }
+  const c = res.cost;
+  line("run", `verdict ${res.verdict}, ${res.confirmed.length} confirmed bugs, $${c.totalUsd} (${c.budgetUsedPct}% of budget), ${c.totalTokens} tokens`);
+  for (const b of res.confirmed) line("run", `  ${b.id} ${b.severity ?? ""} ${b.title}`);
+  const notified = await core.notifyOnFinish(team.run.dir, cfg, root);
+  for (const n of notified) line("run", `notify ${n.server}: ${n.ok ? n.message : `failed: ${n.message}`}`);
+  const fails = failOn === "never" ? false
+    : ["Not ready", "Incomplete", "FAIL", "INCOMPLETE"].includes(res.verdict) || (failOn === "risks" && ["Ready with risks", "WARN"].includes(res.verdict));
+  if (fails) process.exitCode = 1;
+  if (json) return out({ run: rel(root, team.run.dir), verdict: res.verdict, failed: fails, bugs: res.confirmed.map((b) => ({ id: b.id, severity: b.severity, title: b.title })), cost: c, report: res.report ? rel(root, res.report) : null, notified });
+  return out(res.report ? rel(root, res.report) : "no report written");
+}
+
+// ---------- main ----------
+
+const NO_OPTS: ArgSpec = {};
+function badSub(cmd: string, sub: string | undefined, subs: string[]): never {
+  const hint = sub ? nearest(sub, subs) : undefined;
+  throw new UsageError(`${sub ? `Unknown: tripwire ${cmd} ${sub}.` : `tripwire ${cmd} needs one of: ${subs.join(", ")}.`}${hint ? ` Did you mean \`tripwire ${cmd} ${hint}\`?` : ""} Try \`tripwire ${cmd} --help\`.`);
+}
+
+async function main() {
+  const argv = process.argv.slice(2);
+  const [cmd, sub, ...rest] = argv;
+  if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") {
+    if (sub && !COMMAND_HELP[sub]) { const hint = nearest(sub, COMMANDS); throw new UsageError(`No command ${sub}.${hint ? ` Did you mean ${hint}?` : ""} Try \`tripwire help\`.`); }
+    return out(sub ? COMMAND_HELP[sub] : OVERVIEW);
+  }
+  if (cmd === "--version" || cmd === "-v" || cmd === "version") return out(`tripwire ${VERSION}`);
+  if (!COMMAND_HELP[cmd]) {
+    const hint = nearest(cmd, COMMANDS);
+    throw new UsageError(`No command ${cmd}.${hint ? ` Did you mean ${hint}?` : ""} Try \`tripwire help\`.`);
+  }
+  if (argv.slice(1).some((a) => a === "--help" || a === "-h")) return out(COMMAND_HELP[cmd]);
+
+  if (cmd === "guard") { parseArgs(rest, NO_OPTS, "guard"); return guard(sub); }
+  if (cmd === "doctor") {
+    const p = parseArgs(argv.slice(1), { bool: ["json"] }, "doctor");
+    const checks = await doctor();
+    if (checks.some((c) => c.status === "fail")) process.exitCode = 1;
+    return out(p.bool.json ? { ok: !checks.some((c) => c.status === "fail"), checks } : printChecks(checks));
+  }
+  if (cmd === "init") {
+    const p = parseArgs(argv.slice(1), { value: ["name", "target", "env"] }, "init");
+    if (p.pos.length) throw new UsageError("tripwire init takes no folder: run it inside the project.");
+    return out(initProject(resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd()), p));
+  }
+
+  const root = findRoot();
+  // App-mode keys live in .env (never committed). Values are never printed.
+  if (existsSync(join(root, ".env"))) process.loadEnvFile(join(root, ".env"));
+  const cfg = await loadConfig(root);
+  const all = argv.slice(1);
+
+  switch (cmd) {
+    case "run":
+    case "start": {
+      if (cmd === "start" || sub === undefined || sub.startsWith("--")) {
+        return appRun(root, cfg, parseArgs(all, { bool: ["json"], value: ["kind", "budget", "concurrency", "target", "max-agents", "fail-on"] }, cmd));
+      }
+      if (sub === "new") {
+        const p = parseArgs(rest, { value: ["kind", "target"] }, "run new");
+        const kind = choiceOpt(p, "kind", ["full", "smoke", "regression", "pr"] as const, "full")!;
+        const target = p.val.target ?? cfg.targets[0].url;
+        const r = checkUrl(target, cfg);
+        if (!r.allowed) throw new Error(`BLOCKED: ${r.reason}`);
+        return out(newRun(root, { project: cfg.name, kind, target, env: r.target?.env }));
+      }
+      if (sub === "current") { parseArgs(rest, NO_OPTS, "run current"); return out(currentRun(root)); }
+      if (sub === "agent") {
+        // Claude Code mode: the Lead records each sub-agent's result, so reports and PR comments say what ran.
+        const p = parseArgs(rest, { value: ["type", "status", "summary"] }, "run agent");
+        const id = p.pos[0];
+        if (!id || !/^[a-z0-9][a-z0-9-]*$/i.test(id)) throw new UsageError("tripwire run agent <id> --type <type> --status PASS|FAIL|BLOCKED|PARTIAL [--summary text]");
+        const status = String(p.val.status ?? "").toUpperCase();
+        if (!["PASS", "FAIL", "BLOCKED", "PARTIAL"].includes(status)) throw new UsageError("--status is PASS, FAIL, BLOCKED or PARTIAL");
+        const dir = currentRun(root);
+        mkdirSync(join(dir, "agents"), { recursive: true });
+        const rec = { id, type: p.val.type ?? id.replace(/-\d+$/, ""), status: "done", endedAt: new Date().toISOString(), result: { output: { status, summary: p.val.summary ?? "" } } };
+        writeFileSync(join(dir, "agents", `${id}.json`), JSON.stringify(rec, null, 2));
+        return out(`recorded ${id} (${rec.type}): ${status}`);
+      }
+      if (sub === "finish") {
+        const p = parseArgs(rest, { value: ["verdict"] }, "run finish");
+        const dir = currentRun(root);
+        const meta = JSON.parse(readFileSync(join(dir, "run.json"), "utf8"));
+        writeFileSync(join(dir, "run.json"), JSON.stringify({ ...meta, status: "finished", endedAt: new Date().toISOString(), verdict: p.val.verdict ?? meta.verdict }, null, 2));
+        return out(`finished ${dir}`);
+      }
+      return badSub("run", sub, ["new", "current", "agent", "finish"]);
+    }
+    case "board": {
+      if (sub === "post") {
+        const p = parseArgs(rest, { value: ["file"] }, "board post");
+        const raw = p.val.file ? readFileSync(p.val.file, "utf8") : p.pos.join(" ");
+        if (!raw.trim()) throw new UsageError("tripwire board post '<json>' or --file finding.json");
+        const r = postFinding(currentRun(root), JSON.parse(raw));
+        return out({ id: r.entry.id, type: r.entry.type, gated: r.gated ? "no evidence: stored as needs_review" : undefined, duplicateOf: r.duplicateOf });
+      }
+      if (sub === "list") {
+        const p = parseArgs(rest, { value: ["type"] }, "board list");
+        const all = boardState(currentRun(root)).filter((e) => !p.val.type || e.type === p.val.type);
+        return out(all.map((e) => ({ id: e.id, agent: e.agent, type: e.type, severity: e.severity, title: e.title, page: e.page, duplicateOf: e.duplicateOf, reviewedBy: e.reviewedBy, onBase: e.onBase })));
+      }
+      return badSub("board", sub, ["post", "list"]);
+    }
+    case "collect": parseArgs(all, NO_OPTS, "collect"); return out(collect(root, currentRun(root)));
+    case "pr": {
+      const { prCommand } = await import("./pr.ts");
+      return prCommand(root, cfg, all);
+    }
+    case "runs": {
+      const p = parseArgs(all, { bool: ["json"], value: ["limit"] }, "runs");
+      const runs = await listRuns(root, numberOpt(p, "limit", { min: 1, int: true }) ?? 20);
+      if (p.bool.json) return out(runs);
+      if (!runs.length) return out("No runs yet. Start one with `tripwire run`, or in Claude Code: \"Tripwire, test <url>\".");
+      const sevText = (s: Record<string, number>) => Object.entries(s).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(", ") || "none";
+      return out([
+        `${pad("RUN", 20)} ${pad("KIND", 5)} ${pad("MODE", 11)} ${pad("VERDICT", 17)} ${pad("BUGS", 38)} ${pad("TICKETS", 8)} PR`,
+        ...runs.map((r) => `${pad(r.id, 20)} ${pad(r.kind, 5)} ${pad(r.mode, 11)} ${pad(r.verdict ?? r.status, 17)} ${pad(sevText(r.severity), 38)} ${pad(r.tickets || "-", 8)} ${r.pr ?? ""}`.trimEnd()),
+      ].join("\n"));
+    }
+    case "report": {
+      const p = parseArgs(all, { bool: ["no-pdf", "no-clips", "force", "json"] }, "report");
+      const dir = runFolder(root, p.pos[0]);
+      const core = await import("@tripwire/core");
+      say(`building the report for ${rel(root, dir)}...`);
+      const r = await core.buildReport(dir, { pdf: !p.bool["no-pdf"], clips: !p.bool["no-clips"], force: p.bool.force, feedback: core.readFeedback(dir) });
+      if (r.errors.length) process.exitCode = 1;
+      if (p.bool.json) return out({ run: rel(root, dir), bugFiles: r.bugFiles, clips: r.clips.map((c) => c.file), skippedClips: r.skippedClips, html: r.html ? rel(root, r.html) : null, pdf: r.pdf ? { ...r.pdf, file: rel(root, r.pdf.file) } : null, errors: r.errors });
+      return out([
+        `bug files    ${r.bugFiles}`,
+        `clips        ${r.clips.length}${r.skippedClips.length ? ` (${r.skippedClips.length} skipped)` : ""}`,
+        ...r.skippedClips.map((s) => `  ${s.findingId}  ${s.reason}`),
+        `report.html  ${r.html ? rel(root, r.html) : "not written"}`,
+        `report.pdf   ${r.pdf ? `${rel(root, r.pdf.file)} (${r.pdf.pages} pages, ${r.pdf.links} links)` : p.bool["no-pdf"] ? "skipped (--no-pdf)" : "not written"}`,
+        ...r.errors.map((e) => `problem      ${e}`),
+      ].join("\n"));
+    }
+    case "pack": {
+      const p = parseArgs(all, { bool: ["no-traces", "no-build"], value: ["out"] }, "pack");
+      const dir = runFolder(root, p.pos[0]);
+      const core = await import("@tripwire/core");
+      const traces = !p.bool["no-traces"];
+      // The pack carries report.pdf, so the report is brought up to date first (it reuses what is current).
+      if (!p.bool["no-build"]) {
+        say(`bringing the report up to date for ${rel(root, dir)}...`);
+        const b = await core.buildReport(dir, { pdf: true, feedback: core.readFeedback(dir) });
+        for (const e of b.errors) say(`problem: ${e}`);
+      }
+      const file = p.val.out ? resolve(p.val.out) : join(dir, core.packName(dir, traces));
+      const pk = core.buildHandoffPack(dir, { out: file, traces });
+      return out([
+        `pack         ${rel(root, pk.file)} (${(pk.bytes / 1e6).toFixed(1)} MB, ${pk.files} files)`,
+        `bugs         ${pk.bugs}`,
+        `traces       ${traces ? `${pk.traces} included. They record every page, including test-account logins: share them only with people who may see those.` : "left out (--no-traces)"}`,
+      ].join("\n"));
+    }
+    case "jira": {
+      const core = await import("@tripwire/core");
+      if (sub === "check") {
+        const p = parseArgs(rest, { bool: ["json"] }, "jira check");
+        const c = await core.checkJira(core.resolveJira(cfg, process.env));
+        if (!c.ok) process.exitCode = 1;
+        if (p.bool.json) return out(c);
+        const src = (k: string) => (c.sources[k] ? `  (from ${c.sources[k]})` : "");
+        return out([
+          `site         ${c.site || "not set"}${src("site")}`,
+          `account      ${c.account ?? "not checked"}${src("email")}`,
+          `project      ${c.project ? `${c.project.key} ${c.project.name}` : "not found"}${src("project")}`,
+          `issue type   ${c.issueType}${c.project ? ` (${c.project.issueTypes.includes(c.issueType) ? "exists" : "missing"}; project has ${c.project.issueTypes.join(", ")})` : ""}`,
+          ...(c.priorities.length ? [`priorities   ${c.priorities.map((x) => `${x.severity} → ${x.priority}${x.exists ? "" : " (missing)"}`).join(", ")}`] : []),
+          ...c.problems.map((x) => `problem      ${x}`),
+          c.ok ? "Ready: `tripwire jira push --dry-run` shows what would be filed." : "Not ready yet. Fix the problems above (keys go in .env, the project in tripwire.config.ts).",
+        ].join("\n"));
+      }
+      if (sub === "push") {
+        const p = parseArgs(rest, PUSH_SPEC, "jira push");
+        if (p.val.to && p.val.to !== "jira") throw new UsageError("tripwire jira push always files to Jira. For another tracker use `tripwire tickets push --to mcp:NAME`.");
+        return pushCommand(root, cfg, p, "jira");
+      }
+      return badSub("jira", sub, ["check", "push"]);
+    }
+    case "tickets": {
+      if (sub !== "push") return badSub("tickets", sub, ["push"]);
+      const p = parseArgs(rest, PUSH_SPEC, "tickets push");
+      return pushCommand(root, cfg, p, toTarget(p));
+    }
+    case "mcp": {
+      const core = await import("@tripwire/core");
+      const servers = core.mcpServers(cfg);
+      if (sub === "list") {
+        const p = parseArgs(rest, { bool: ["json"] }, "mcp list");
+        const rows = Object.entries(servers).map(([name, s]) => ({
+          name, runs: core.describeServer(s), problem: core.checkServerConfig(name, s),
+          tickets: s.tickets?.create?.tool ? { create: s.tickets.create.tool, search: s.tickets.search?.tool ?? null } : null,
+          notify: s.notify?.tool ? { tool: s.notify.tool, onFinish: !!s.notify.onFinish } : null,
+        }));
+        if (p.bool.json) return out(rows);
+        if (!rows.length) return out("No MCP servers yet. Add them under mcp.servers in tripwire.config.ts (see `tripwire mcp --help`).");
+        return out(rows.map((r) => [
+          `${r.name}`,
+          `  runs     ${r.runs}`,
+          `  tickets  ${r.tickets ? `${r.tickets.create}${r.tickets.search ? `, found again with ${r.tickets.search}` : ", no search tool (the ledger alone stops duplicates)"}` : "not set up"}`,
+          `  notify   ${r.notify ? `${r.notify.tool}${r.notify.onFinish ? ", after every App mode run" : ", on request"}` : "not set up"}`,
+          ...(r.problem ? [`  problem  ${r.problem}`] : []),
+        ].join("\n")).join("\n\n"));
+      }
+      if (sub === "tools") {
+        const p = parseArgs(rest, { bool: ["json"] }, "mcp tools");
+        const name = p.pos[0];
+        if (!name) throw new UsageError("tripwire mcp tools NAME (one of the servers in `tripwire mcp list`)");
+        const server = servers[name];
+        if (!server) { const hint = nearest(name, Object.keys(servers)); throw new UsageError(`No MCP server "${name}" in tripwire.config.ts.${hint ? ` Did you mean ${hint}?` : ""}`); }
+        const problem = core.checkServerConfig(name, server);
+        if (problem) throw new Error(`MCP server "${name}": ${problem}`);
+        say(`starting ${name}: ${core.describeServer(server)}`);
+        const tools = await core.withMcp(name, server, (c) => c.tools(), { root });
+        const suggest = core.suggestMapping(tools, server);
+        if (p.bool.json) return out({ server: name, tools, suggest });
+        return out([
+          `${name}: ${tools.length} tool${tools.length === 1 ? "" : "s"}`,
+          ...tools.map((t) => `  ${pad(t.name, 28)} ${(t.description ?? "").split("\n")[0].slice(0, 90)}`),
+          ...(Object.keys(suggest).length ? ["", "Suggested mapping for tripwire.config.ts (fill in anything left empty):", JSON.stringify({
+            tickets: suggest.create ? { create: { tool: suggest.create.tool, args: suggest.create.args }, ...(suggest.search ? { search: { tool: suggest.search.tool, args: suggest.search.args } } : {}) } : undefined,
+            notify: suggest.notify ? { tool: suggest.notify.tool, args: suggest.notify.args } : undefined,
+          }, null, 2)] : []),
+          ...Object.entries(suggest).filter(([, s]) => s && s.needs.length).map(([k, s]) => `  ${k}: ${s!.tool} also needs ${s!.needs.join(", ")}`),
+        ].join("\n"));
+      }
+      return badSub("mcp", sub, ["list", "tools"]);
+    }
+    case "notify": {
+      const core = await import("@tripwire/core");
+      const p = parseArgs(all, { bool: ["json"], value: ["to"] }, "notify");
+      const servers = core.mcpServers(cfg);
+      const withNotify = Object.keys(servers).filter((n) => servers[n].notify?.tool);
+      let to = p.val.to;
+      if (!to) {
+        if (withNotify.length !== 1) throw new UsageError(withNotify.length ? `Say which server posts it: --to ${withNotify.map((n) => `mcp:${n}`).join(" or --to ")}.` : "No MCP server has a notify mapping yet. Add one under mcp.servers in tripwire.config.ts.");
+        to = `mcp:${withNotify[0]}`;
+      }
+      if (!/^mcp:[a-z0-9][a-z0-9_-]*$/i.test(to)) throw new UsageError(`--to is mcp:NAME (got "${to}"). Jira takes tickets, not summaries.`);
+      const name = to.slice(4);
+      if (!servers[name]) { const hint = nearest(name, Object.keys(servers)); throw new UsageError(`No MCP server "${name}" in tripwire.config.ts.${hint ? ` Did you mean ${hint}?` : ""}`); }
+      const dir = runFolder(root, p.pos[0]);
+      const r = await core.notifyRun(dir, name, servers[name], root);
+      if (p.bool.json) return out(r);
+      return out([`posted with ${name}.${r.tool}:`, ...r.text.split("\n").map((l) => `  ${l}`), ...(r.result ? [`server said: ${r.result.split("\n")[0]}`] : [])].join("\n"));
+    }
+    case "a11y":
+    case "layout": {
+      const p = parseArgs(all, { value: ["viewport", "do", "label"] }, cmd);
+      if (!p.pos[0]) throw new UsageError(`tripwire ${cmd} URL [--viewport 375x812] [--do "..."] [--label name]`);
+      let dir: string | undefined;
+      try { dir = currentRun(root); } catch {}
+      const fn = cmd === "a11y" ? a11y : layout;
+      return out(await fn(root, cfg, p.pos[0], { viewport: p.val.viewport, steps: p.val.do, label: p.val.label, out: dir }));
+    }
+    case "browsers": {
+      const core = await import("@tripwire/core");
+      if (sub === "install") {
+        const p = parseArgs(rest, { bool: ["dry-run"] }, "browsers install");
+        const names = p.pos.length ? p.pos : core.ENGINES.filter((e) => e !== "chromium");
+        const bad = names.filter((n) => !(core.ENGINES as string[]).includes(n));
+        if (bad.length) throw new UsageError(`Unknown engine: ${bad.join(", ")}. Use ${core.ENGINES.join(", ")}.`);
+        const code = await core.installBrowsers(names, p.bool["dry-run"] ? ["--dry-run"] : []);
+        if (code !== 0) process.exitCode = code;
+        return;
+      }
+      if (sub !== undefined) return badSub("browsers", sub, ["install"]);
+      const engines = await core.browserEngines();
+      const missing = core.ENGINES.filter((e) => !engines[e]);
+      return out({ engines, ...(missing.length ? { add: core.installHint(missing) } : {}) });
+    }
+    case "http": {
+      const p = parseArgs(all, { value: ["body", "save", "session"], list: ["header"] }, "http");
+      const [method, url] = p.pos;
+      if (!method || !url) throw new UsageError('tripwire http METHOD URL [--body JSON] [--header "k: v"]... [--save label] [--session NAME]');
+      let dir: string | undefined;
+      try { dir = currentRun(root); } catch {}
+      return out(await http(root, cfg, method, url, { body: p.val.body, headers: p.list.header, save: p.val.save, out: dir, session: p.val.session }));
+    }
+    case "crawl": {
+      const p = parseArgs(all, { value: ["depth", "max", "cookie"] }, "crawl");
+      if (!p.pos[0]) throw new UsageError("tripwire crawl URL [--depth 2] [--max 60]");
+      return out(await crawl(root, cfg, p.pos[0], numberOpt(p, "depth", { min: 0, max: 6, int: true }) ?? 2, numberOpt(p, "max", { min: 1, max: 500, int: true }) ?? 60, p.val.cookie));
+    }
+    case "lighthouse": {
+      const p = parseArgs(all, { bool: ["desktop"], value: ["label"] }, "lighthouse");
+      if (!p.pos[0]) throw new UsageError("tripwire lighthouse URL [--desktop] [--label name]");
+      const { Guard, lighthouseAudit } = await import("@tripwire/core");
+      let dir: string | undefined;
+      try { dir = currentRun(root); } catch {}
+      return out(await lighthouseAudit({ guard: new Guard(cfg) }, p.pos[0], { formFactor: p.bool.desktop ? "desktop" : "mobile", outDir: dir, label: p.val.label }));
+    }
+    case "net": {
+      const p = parseArgs(all, { value: ["profile", "viewport", "label"] }, "net");
+      if (!p.pos[0]) throw new UsageError("tripwire net URL [--profile slow-3g|fast-3g|high-latency|offline]");
+      const profile = choiceOpt(p, "profile", ["slow-3g", "fast-3g", "high-latency", "offline"] as const, "slow-3g")!;
+      return out(await netLoad(root, cfg, p.pos[0], profile, p.val.viewport ?? "1440x900", p.val.label));
+    }
+    case "providers": {
+      const core = await import("@tripwire/core");
+      if (sub !== undefined && sub !== "check" && !sub.startsWith("--")) return badSub("providers", sub, ["check"]);
+      const p = parseArgs(sub === "check" ? rest : all, { value: ["provider", "model"] }, sub === "check" ? "providers check" : "providers");
+      const ids = p.val.provider ? [p.val.provider as import("@tripwire/core").ProviderId] : core.configuredProviders();
+      if (p.val.provider && !(p.val.provider in core.DEFAULT_MODELS)) { const hint = nearest(p.val.provider, Object.keys(core.DEFAULT_MODELS)); throw new UsageError(`Unknown provider ${p.val.provider}. Use ${Object.keys(core.DEFAULT_MODELS).join(", ")}.${hint ? ` Did you mean ${hint}?` : ""}`); }
+      if (sub !== "check") return out(ids.map((id) => ({ provider: id, defaultModels: core.DEFAULT_MODELS[id] })));
+      const results = [];
+      for (const id of ids) {
+        const model = p.val.model ?? cfg.models?.[`${id}.cheap`] ?? core.DEFAULT_MODELS[id].cheap;
+        say(`checking ${id} (${model})...`);
+        results.push(await core.checkProvider(core.createProvider({ provider: id, model })));
+      }
+      out(results);
+      if (results.some((r) => !r.toolCall.ok || !r.structured.ok)) process.exitCode = 1;
+      return;
+    }
+  }
+  out(COMMAND_HELP[cmd] ?? OVERVIEW);
+  process.exitCode = 1;
+}
+
+main().catch((e) => {
+  const msg = e instanceof Error ? e.message : String(e);
+  console.error(msg);
+  // 2 means the allowlist said no, so CI can tell "blocked" from "broken".
+  // The guard is a safety hook: if it breaks it must block (2), never wave the call through.
+  process.exit(/^BLOCKED\b/.test(msg) || process.argv[2] === "guard" ? 2 : 1);
+});

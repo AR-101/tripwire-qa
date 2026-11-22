@@ -1,0 +1,190 @@
+/* Tripwire theme: colour tokens, dark and light, fonts and the floor's keyframes.
+   Shared by the dashboard (globals.css) and the marketing site (packages/site). */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+:root {
+  color-scheme: dark;
+  --background: #090B0F;
+  --foreground: #F4F1EA;
+  --card: #10141A;
+  --card-foreground: #F4F1EA;
+  --popover: #171C24;
+  --popover-foreground: #F4F1EA;
+  --primary: #FF9F1C;
+  --primary-foreground: #0E1116;
+  --secondary: #171C24;
+  --secondary-foreground: #F4F1EA;
+  --muted: #171C24;
+  --muted-foreground: #9AA3B2;
+  --accent: #1C222D;
+  --accent-foreground: #F4F1EA;
+  --accent-text: #FFB347;
+  --destructive: #EF4444;
+  --border: #252B35;
+  --input: #2A313C;
+  --ring: #FF9F1C;
+  --radius: 12px;
+
+  --amber-50: #FFF6E6; --amber-200: #FFD27A; --amber-400: #FFB347; --amber-500: #FF9F1C; --amber-600: #E68300; --amber-700: #B36400;
+  --signal: #22C7F0; --violet: #7C5CFF;
+  --pass: #22C55E; --fail: #EF4444; --review: #EAB308; --not-run: #8A93A3; --blocked: #A855F7;
+  --sev-critical: #DC2626; --sev-high: #F97316; --sev-medium: #EAB308; --sev-low: #64748B;
+
+  /* QA Floor scene */
+  --floor: #0C1016;
+  --floor-tile: #111720;
+  --floor-grid: #18202B;
+  --wall: #161C26;
+  --desk: #1E2531;
+  --desk-top: #283141;
+  --screen: #0A0E14;
+  --skin: #F4F1EA;
+  --shadow: rgba(0, 0, 0, 0.45);
+
+  /* Charts: single-series marks use --chart-1 (validated: inside the lightness band,
+     >= 3:1 on the card). Severity marks keep their reserved tokens and always carry a label. */
+  --chart-1: #D17600;
+  --chart-track: color-mix(in oklab, #D17600 20%, var(--card));
+  --chart-grid: #252B35;
+}
+
+[data-theme=light] {
+  color-scheme: light;
+  --background: #F6F4EF;
+  --foreground: #12151B;
+  --card: #FFFFFF;
+  --card-foreground: #12151B;
+  --popover: #FFFFFF;
+  --popover-foreground: #12151B;
+  --primary: #FF9F1C;
+  --primary-foreground: #12151B;
+  --secondary: #EFECE5;
+  --secondary-foreground: #12151B;
+  --muted: #EFECE5;
+  --muted-foreground: #5E6675;
+  --accent: #EDE9E0;
+  --accent-foreground: #12151B;
+  --accent-text: #B36400;
+  --border: #E6E2D9;
+  --input: #DCD7CC;
+  --ring: #E68300;
+
+  --floor: #EEEAE2;
+  --floor-tile: #F4F1EA;
+  --floor-grid: #E3DED3;
+  --wall: #E6E1D7;
+  --desk: #D9D3C7;
+  --desk-top: #FFFFFF;
+  --screen: #1B2230;
+  --skin: #FFFFFF;
+  --shadow: rgba(60, 50, 30, 0.16);
+
+  --chart-1: #C97100;
+  --chart-track: #FCEBD2;
+  --chart-grid: #E6E2D9;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-text: var(--accent-text);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-signal: var(--signal);
+  --color-violet: var(--violet);
+  --color-pass: var(--pass);
+  --color-fail: var(--fail);
+  --color-review: var(--review);
+  --color-not-run: var(--not-run);
+  --color-blocked: var(--blocked);
+  --color-sev-critical: var(--sev-critical);
+  --color-sev-high: var(--sev-high);
+  --color-sev-medium: var(--sev-medium);
+  --color-sev-low: var(--sev-low);
+  --color-chart-1: var(--chart-1);
+  --color-chart-track: var(--chart-track);
+  --color-amber-200: var(--amber-200);
+  --color-amber-400: var(--amber-400);
+  --color-amber-500: var(--amber-500);
+  --color-amber-600: var(--amber-600);
+  --color-amber-700: var(--amber-700);
+
+  --font-display: var(--font-poppins), "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--font-figtree), "Segoe UI", system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 6px);
+  --radius-xl: calc(var(--radius) + 12px);
+
+  --ease-snap: cubic-bezier(.34, 1.56, .64, 1);
+  --ease-out-expo: cubic-bezier(.16, 1, .3, 1);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html, body { height: 100%; }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "ss01", "cv11";
+  }
+  h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.01em; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  ::selection { background: color-mix(in oklab, var(--primary) 35%, transparent); }
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+/* QA Floor idle loops. CSS keeps twenty agents cheap; the reduced-motion rule at the
+   bottom stops every one of them. Phase offsets come from inline animation-delay. */
+@keyframes tw-bob { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-1.6px) } }
+@keyframes tw-blink { 0%, 93%, 100% { transform: scaleY(1) } 96% { transform: scaleY(0.12) } }
+@keyframes tw-pulse { 0%, 100% { opacity: 1 } 50% { opacity: 0.35 } }
+@keyframes tw-halo { 0% { transform: scale(0.55); opacity: 0.6 } 100% { transform: scale(1.9); opacity: 0 } }
+@keyframes tw-type-l { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-2.6px) } }
+@keyframes tw-type-r { 0%, 100% { transform: translateY(-2.6px) } 50% { transform: translateY(0) } }
+@keyframes tw-look { 0%, 100% { transform: translateX(-1.8px) } 50% { transform: translateX(1.8px) } }
+@keyframes tw-scroll { from { transform: translateY(0) } to { transform: translateY(-9px) } }
+@keyframes tw-scan { from { transform: translateY(0) } to { transform: translateY(16px) } }
+@keyframes tw-dot { 0%, 70%, 100% { opacity: 0.22 } 35% { opacity: 1 } }
+@keyframes tw-step-a { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-3.5px) } }
+@keyframes tw-step-b { 0%, 100% { transform: translateY(-3.5px) } 50% { transform: translateY(0) } }
+@keyframes tw-march { to { stroke-dashoffset: -20 } }
+.tw-box { transform-box: fill-box; transform-origin: center; }
+.tw-bob { animation: tw-bob 2.6s ease-in-out infinite; }
+.tw-blink { animation: tw-blink 4.6s linear infinite; }
+.tw-pulse { animation: tw-pulse 1.1s ease-in-out infinite; }
+.tw-halo { animation: tw-halo 1.5s ease-out infinite; }
+.tw-type-l { animation: tw-type-l 0.34s ease-in-out infinite; }
+.tw-type-r { animation: tw-type-r 0.34s ease-in-out infinite; }
+.tw-look { animation: tw-look 2.2s ease-in-out infinite; }
+.tw-scroll { animation: tw-scroll 1.8s linear infinite; }
+.tw-scan { animation: tw-scan 1.6s linear infinite; }
+.tw-dot { animation: tw-dot 1.2s ease-in-out infinite; }
+.tw-step-a { animation: tw-step-a 0.3s ease-in-out infinite; }
+.tw-step-b { animation: tw-step-b 0.3s ease-in-out infinite; }
+.tw-march { animation: tw-march 0.9s linear infinite; }
+
+/* Thin scrollbars that match the theme */
+* { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

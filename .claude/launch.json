@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "demo-target",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["demo-target/server.js"],
+      "port": 4100
+    },
+    {
+      "name": "dashboard",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["packages/web/server.ts"],
+      "port": 4700
+    }
+  ]
+}

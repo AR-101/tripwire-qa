@@ -1,0 +1,61 @@
+name: Feature request
+description: Suggest an improvement to Tripwire QA
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste API keys, test-account passwords or client data.** Issues are public.
+
+        For a new testing agent or playbook, use the "New playbook" form instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: Describe the behaviour you want. A command, a screen or an example helps.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - CLI
+        - Engine and agents
+        - Tools and safety
+        - Dashboard
+        - Reports
+        - Pull request testing and the GitHub Action
+        - Jira, MCP and tickets
+        - Model providers
+        - Docs
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Claude Code mode
+        - App mode
+        - Both
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you have tried
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contributing
+      options:
+        - label: I can open a pull request for this

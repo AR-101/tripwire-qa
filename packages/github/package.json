@@ -1,0 +1,17 @@
+{
+  "name": "@tripwire/github",
+  "version": "0.1.0",
+  "description": "Tripwire QA on GitHub: one PR comment updated in place, a check run with the verdict, preview deployment URLs and the pull_request event. Plain fetch, no SDK.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts"
+  }
+}

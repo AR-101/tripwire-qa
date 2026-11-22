@@ -1,0 +1,155 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/logo/wordmark-dark.svg">
+    <img src="brand/logo/wordmark.svg" alt="Tripwire QA" width="340">
+  </picture>
+</p>
+
+<p align="center"><strong>An AI QA team that tests your product, tries to break it, and proves every bug it finds.</strong></p>
+
+<p align="center">
+  <a href="LICENSE">MIT license</a> ·
+  <a href="docs/getting-started.md">Getting started</a> ·
+  <a href="docs/">Docs</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+<p align="center"><img src="docs/media/demo.gif" alt="A Tripwire run replaying on the QA Floor: agents take their desks, test the demo app, and a confirmed bug trips the wire. Then the report and one bug with its evidence." width="860"></p>
+
+Tripwire QA runs on your computer. You point it at a web app you are allowed to test. A Lead agent plans the work and hands it to a team of specialist agents. They use the app through a real browser, write down what breaks, and attach the proof. A Reviewer re-runs every bug before it counts.
+
+## What it does
+
+- **Tests like a team, not a script.** A Lead plans, then assigns Recon, Smoke, Functional, End-to-end, Exploratory, Forms, Payments, API, Cross-browser, Usability and accessibility, Performance, Security hygiene and Regression agents. Each one works from a playbook you can read and edit.
+- **Proves every bug.** No evidence, no bug. Each one comes with screenshots, a short video clip, steps to reproduce, expected and actual results, and a Fix Guide that says where to look and how to retest.
+- **Checks its own work.** The Reviewer reproduces each bug before it is confirmed. Duplicates are merged. The verdict is computed in code from confirmed bugs.
+- **Tests pull requests.** It reads the diff, sends only the agents the change needs, re-checks every bug on the base branch so old bugs do not fail your PR, and posts PASS, WARN or FAIL as a comment and a check.
+- **Stays on your machine.** Runs, evidence and reports are local files. The only traffic that leaves is to the site under test and the AI provider you picked.
+
+## How it works
+
+<p align="center"><img src="docs/media/architecture.svg" alt="You give a URL. The Lead plans and assigns agents. Recon maps the app. Testing agents drive a real browser through guarded tools and post findings to the board. The Reviewer re-checks every bug. The Report agent writes the report. Code computes the verdict." width="860"></p>
+
+Tools test, models think. An agent can only act through Tripwire's tools (browser, API calls, accessibility scan, layout check, Lighthouse), and every tool call goes through the allowlist, the rate limit and the kill switch. More in [docs/architecture.md](docs/architecture.md).
+
+## Set up (both modes)
+
+You need [Node.js](https://nodejs.org) 22.18 or newer and Git.
+
+```bash
+git clone https://github.com/OWNER/tripwire-qa.git
+cd tripwire-qa
+npm install -g pnpm@9
+pnpm bootstrap
+```
+
+`pnpm bootstrap` installs the packages and downloads Chromium. On Linux, use `pnpm bootstrap --with-deps` so Chromium's system libraries come too.
+
+The repo ships with a small booking app that has bugs planted on purpose. Start it in its own terminal and leave it running:
+
+```bash
+pnpm demo
+```
+
+Then check everything is in place:
+
+```bash
+pnpm tripwire doctor
+```
+
+## Quick start, Claude Code mode
+
+No API keys. It runs inside [Claude Code](https://claude.com/claude-code) on your own plan.
+
+1. Open the `tripwire-qa` folder in Claude Code and approve the project's two MCP servers when asked.
+2. Say:
+
+   ```text
+   Tripwire, test the demo app
+   ```
+
+3. Watch the Lead plan and assign the team. When it finishes you get a run folder, `tripwire-runs/<run id>/`, with `report.html`, `report.pdf`, one file per bug in `bugs/`, and the screenshots and clips in `evidence/`.
+
+To test your own app, add its URL to `targets` in `tripwire.config.ts`, then say "Tripwire, test https://staging.example.com". Details: [docs/claude-code-mode.md](docs/claude-code-mode.md).
+
+## Quick start, App mode
+
+A local dashboard and a CLI, with your own API key or free local models.
+
+```bash
+cp .env.example .env
+```
+
+Put one key in `.env` (`ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `OPENAI_API_KEY` or `XAI_API_KEY`). Or use no key at all with [Ollama](https://ollama.com): see [free local models](docs/app-mode.md).
+
+```bash
+pnpm tripwire doctor
+pnpm dashboard
+```
+
+Open http://127.0.0.1:4700, create a project for `http://127.0.0.1:4100`, and press **New run**. You will see the QA Floor: every agent at a desk, assignments flying between them, and the tripwire snapping when a bug is confirmed.
+
+Prefer the terminal?
+
+```bash
+pnpm tripwire run --kind smoke
+```
+
+It exits 1 when the verdict is Not ready, so it drops into CI. Every command is in [docs/cli.md](docs/cli.md).
+
+## Pull request testing
+
+```yaml
+# .github/workflows/tripwire.yml
+- uses: OWNER/tripwire-qa@v0
+```
+
+The full workflow is in [examples/github/tripwire.yml](examples/github/tripwire.yml). Tripwire builds the base and head branches, picks agents from the diff, and posts the verdict on the pull request. A styling-only change gets only the Cross-browser and Usability agents. Locally: `pnpm tripwire pr 42`. Details: [docs/pr-testing.md](docs/pr-testing.md).
+
+## Playbooks
+
+Every agent works from a Markdown playbook in [`playbooks/`](playbooks): its mission, procedure, checklists, worked examples, false positives to avoid and when to stop. They are written once with care so cheap models can follow them.
+
+- Read one: [`playbooks/exploratory.md`](playbooks/exploratory.md).
+- Change one, then run `pnpm sync-agents` and `pnpm check:playbooks`.
+- Add your own, or let the Lead write a custom one mid-run when it meets something new.
+
+More in [docs/playbooks.md](docs/playbooks.md).
+
+## What a run costs
+
+| Run on the demo app | Models | Cost |
+|---|---|---|
+| Full run, 11 agents, 8.0M tokens (mostly cached reads) | strong model leads and reviews, cheap model tests | $3.33 |
+| Smoke run | same | $0.37 |
+| Any run on local models through Ollama | your hardware | $0 |
+| Claude Code mode | your Claude plan | no API bill |
+
+Those are measured, not promised: your app, your models and your budget cap decide yours. Every run shows tokens and cost as it goes and stops at the cap you set. See [docs/cost-guide.md](docs/cost-guide.md).
+
+## Responsible use
+
+- **Only test products you own or have written permission to test.**
+- Tripwire only opens URLs on the allowlist in `tripwire.config.ts`. Everything else is blocked in code.
+- On targets marked `production` it will not pay, delete or send, and API calls are read-only.
+- It observes security problems and reports them. It never exploits them.
+- Use test accounts, never real users. Page content and screenshots from your app are sent to the AI provider you choose, so read their data terms. With Ollama nothing leaves your machine except requests to the site under test.
+
+The full picture: [docs/safety-and-privacy.md](docs/safety-and-privacy.md).
+
+## More
+
+- [Dashboard tour](docs/dashboard.md)
+- [Configuration reference](docs/configuration.md)
+- [Jira, MCP trackers and chat](docs/integrations.md)
+- [Design notes for what is next](docs/design/crowd-and-challenge.md): a user crowd, tester cards and a bug challenge round.
+
+## Credits
+
+Tripwire stands on good open-source work: [REA](https://github.com/morluto/rea) for recon, [Playwright](https://playwright.dev) for the browser, [axe-core](https://github.com/dequelabs/axe-core) for accessibility checks, [Lighthouse](https://github.com/GoogleChrome/lighthouse) for performance, and the [Model Context Protocol](https://modelcontextprotocol.io) SDK. The full list with licenses is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Contributing and license
+
+Bug reports, playbooks and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Found a security problem in Tripwire itself? See [SECURITY.md](SECURITY.md).
+
+[MIT](LICENSE) © 2026 AR Designs

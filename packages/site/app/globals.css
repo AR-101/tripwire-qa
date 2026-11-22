@@ -1,0 +1,11 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* The site wears the dashboard's theme: same tokens, same dark and light, same keyframes. */
+@import "../../web/app/theme.css";
+@source "../../web/components/floor";
+@source "../../web/components/motion";
+@source "../../web/components/ui";
+
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

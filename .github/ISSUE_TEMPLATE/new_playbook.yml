@@ -1,0 +1,75 @@
+name: New playbook
+description: Propose a new testing agent, or a big change to an existing playbook
+title: "[Playbook] "
+labels: ["playbook"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A playbook tells one agent how to test one kind of thing. CONTRIBUTING.md lists the sections every playbook needs.
+
+        **Do not paste API keys, test-account passwords or client data.** Use made-up examples.
+  - type: input
+    id: name
+    attributes:
+      label: Playbook name
+      description: Lower case with hyphens. It becomes the file name and the agent type.
+      placeholder: search-and-filters
+    validations:
+      required: true
+  - type: textarea
+    id: mission
+    attributes:
+      label: Mission
+      description: One or two sentences. What does this agent check, and what does it leave to others?
+    validations:
+      required: true
+  - type: textarea
+    id: when
+    attributes:
+      label: When the Lead should use it
+      description: Which products, features or changes call for this agent?
+    validations:
+      required: true
+  - type: textarea
+    id: gap
+    attributes:
+      label: Why the existing playbooks do not cover it
+      description: Name the closest existing playbook and what it misses.
+    validations:
+      required: true
+  - type: textarea
+    id: techniques
+    attributes:
+      label: Techniques and checks
+      description: The concrete things it would try, and how it tells pass from fail.
+    validations:
+      required: true
+  - type: textarea
+    id: false-positives
+    attributes:
+      label: False positives to avoid
+      description: Things that look like bugs here but are not.
+  - type: textarea
+    id: tools
+    attributes:
+      label: Tools it needs
+      description: Existing tools from playbooks/_tools.md, or a new tool it would need.
+      placeholder: browser tools, api.request
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Model tier
+      description: Cheap if it follows a checklist. Strong if it needs open-ended judgment.
+      options:
+        - Cheap
+        - Strong
+        - Not sure
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contributing
+      options:
+        - label: I can write the playbook and open a pull request

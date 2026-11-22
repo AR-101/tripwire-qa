@@ -1,0 +1,11 @@
+{
+  "name": "demo-target",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Courtside: a small court booking app with planted bugs, used to measure Tripwire QA.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "verify-bugs": "node scripts/verify-bugs.mjs"
+  }
+}

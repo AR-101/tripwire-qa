@@ -1,0 +1,31 @@
+/* Tripwire QA design tokens. Dark is the default theme. */
+:root {
+  --tw-font-display: "Poppins", "Segoe UI", system-ui, sans-serif;
+  --tw-font-body: "Figtree", "Segoe UI", system-ui, sans-serif;
+  --tw-font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --tw-amber-50: #FFF6E6; --tw-amber-200: #FFD27A; --tw-amber-400: #FFB347;
+  --tw-amber-500: #FF9F1C; --tw-amber-600: #E68300; --tw-amber-700: #B36400;
+  --tw-signal: #22C7F0; --tw-violet: #7C5CFF;
+
+  --tw-pass: #22C55E; --tw-fail: #EF4444; --tw-review: #EAB308;
+  --tw-not-run: #8A93A3; --tw-blocked: #A855F7;
+  --tw-sev-critical: #DC2626; --tw-sev-high: #F97316;
+  --tw-sev-medium: #EAB308; --tw-sev-low: #64748B;
+
+  --tw-bg: #090B0F; --tw-surface: #10141A; --tw-raised: #171C24;
+  --tw-line: #252B35; --tw-text: #F4F1EA; --tw-muted: #9AA3B2;
+  --tw-accent: var(--tw-amber-500); --tw-on-accent: #0E1116;
+
+  --tw-r-sm: 8px; --tw-r-md: 12px; --tw-r-lg: 18px; --tw-r-xl: 24px;
+  --tw-ease-out: cubic-bezier(.16,1,.3,1);
+  --tw-ease-snap: cubic-bezier(.34,1.56,.64,1);
+  --tw-d-micro: 120ms; --tw-d-short: 220ms; --tw-d-medium: 420ms;
+}
+:root[data-theme="light"] {
+  --tw-bg: #F6F4EF; --tw-surface: #FFFFFF; --tw-raised: #FBFAF7;
+  --tw-line: #E6E2D9; --tw-text: #12151B; --tw-muted: #5E6675;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --tw-d-micro: 0ms; --tw-d-short: 0ms; --tw-d-medium: 0ms; }
+}

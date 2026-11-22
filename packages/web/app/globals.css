@@ -1,0 +1,7 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Tripwire QA dashboard theme. Dark is the default; light is warm paper.
+   Values come from brand/tokens/tokens.css; names follow shadcn/ui so its
+   component patterns drop in unchanged. */
+@import "./theme.css";

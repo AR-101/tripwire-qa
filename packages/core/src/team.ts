@@ -1,0 +1,732 @@
+// The QA team in App mode (spec sections 9 and 17, phase 5).
+// The Lead runs as an agent whose only tools manage other agents: plan, spawn, wait,
+// message, stop, define custom agents, read and review the board, update coverage and
+// compile. It cannot touch a browser; that is enforced by its tool set, not by a prompt.
+// Sub-agents run in parallel (in-process queue), each with its own browser, and talk
+// to each other only through the findings board and requests to the Lead.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import type { TripwireConfig } from "./config.ts";
+import { boardState } from "./board.ts";
+import { listCases } from "./cases.ts";
+import { PLAYBOOK_SECTIONS } from "./playbooks.ts";
+import { buildReport } from "./reporting.ts";
+import { saveFixGuides } from "./bugfile.ts";
+import { agentContext, buildSystem, runAgent, startRun, type AgentEvent, type AgentResult, type RunHandle } from "./runner.ts";
+import { ModelRouter, configuredProviders, createProvider, DEFAULT_MODELS, type ModelSpec, type ProviderId, type LLMProvider } from "./llm/index.ts";
+import { defineTool, type Tool, type ToolContext } from "./tools/registry.ts";
+import { browserTools, browserEngines, ENGINES, installHint, type BrowserName } from "./tools/browser.ts";
+import { netTools } from "./tools/net.ts";
+import { boardTools } from "./tools/board.ts";
+import { reaTools, reaEnabled, closeRea } from "./tools/rea.ts";
+import { gitTools } from "./pr/git.ts";
+import { ChangeImpactOutput, fallbackPlan, planFromImpact, prVerdict, saveChange, type ChangePlan, type ChangeSummary, type PrInfo } from "./pr/change.ts";
+
+// ---------- agent catalogue ----------
+
+import type { Tier } from "./llm/pricing.ts";
+const pick = (tools: Tool[], names: string[]) => tools.filter((t) => names.some((n) => (n.endsWith("*") ? t.name.startsWith(n.slice(0, -1)) : t.name === n)));
+const ALL = [...browserTools, ...netTools, ...boardTools, ...reaTools];
+const TESTER_BOARD = ["findings.post", "findings.list", "evidence.attach", "test.saveCase"];
+const BROWSER = ["browser.*", "a11y.scan", "layout.check"];
+
+interface AgentType { tier: Tier; tools: string[]; stepBudget: number; playbook?: string }
+
+/** Built-in agent types: model tier (spec 6), tools and default step budget (lead playbook). */
+export const AGENT_TYPES: Record<string, AgentType> = {
+  // rea.* only ever goes to Recon (spec 10), and only while REA is on (reaEnabled).
+  recon: { tier: "strong", tools: [...BROWSER, "crawl.sitemap", "api.request", "rea.*", "findings.post", "findings.list"], stepBudget: 40 },
+  smoke: { tier: "cheap", tools: [...BROWSER, ...TESTER_BOARD], stepBudget: 15 },
+  functional: { tier: "cheap", tools: [...BROWSER, "api.request", ...TESTER_BOARD], stepBudget: 60 },
+  regression: { tier: "cheap", tools: [...BROWSER, ...TESTER_BOARD], stepBudget: 40 },
+  "end-to-end": { tier: "cheap", tools: [...BROWSER, "api.request", ...TESTER_BOARD], stepBudget: 50 },
+  exploratory: { tier: "strong", tools: [...BROWSER, "api.request", ...TESTER_BOARD], stepBudget: 80 },
+  "usability-accessibility": { tier: "cheap", tools: [...BROWSER, ...TESTER_BOARD], stepBudget: 40 },
+  "cross-browser": { tier: "cheap", tools: [...BROWSER, ...TESTER_BOARD], stepBudget: 50 },
+  api: { tier: "cheap", tools: ["api.request", "crawl.sitemap", ...TESTER_BOARD], stepBudget: 40 },
+  performance: { tier: "cheap", tools: [...BROWSER, "perf.lighthouse", "api.request", ...TESTER_BOARD], stepBudget: 20 },
+  payments: { tier: "cheap", tools: [...BROWSER, "api.request", ...TESTER_BOARD], stepBudget: 50 },
+  forms: { tier: "cheap", tools: [...BROWSER, ...TESTER_BOARD], stepBudget: 50 },
+  "security-hygiene": { tier: "cheap", tools: [...BROWSER, "api.request", "crawl.sitemap", ...TESTER_BOARD], stepBudget: 25 },
+  reviewer: { tier: "strong", tools: [...BROWSER, "api.request", "findings.review", ...TESTER_BOARD], stepBudget: 20 },
+};
+
+// ---------- models ----------
+
+export interface ModelPlan { lead: ModelSpec; strong: ModelSpec; cheap: ModelSpec; reviewer: ModelSpec; fallback?: ModelSpec }
+
+/** "anthropic:claude-haiku-5-5" -> spec. */
+export function parseModel(s: string): ModelSpec {
+  const i = s.indexOf(":");
+  const provider = (i > 0 ? s.slice(0, i) : s) as ProviderId;
+  const model = i > 0 ? s.slice(i + 1) : DEFAULT_MODELS[provider]?.cheap;
+  if (!DEFAULT_MODELS[provider] || !model) throw new Error(`Unknown model "${s}". Use provider:model, e.g. anthropic:claude-haiku-5-5`);
+  return { provider, model };
+}
+
+/**
+ * Picks models from tripwire.config.ts `models` ({ lead, strong, cheap, reviewer, fallback }
+ * as "provider:model") or from whichever providers have keys. The Reviewer uses a
+ * different provider from the finders when one is configured (spec 9.7).
+ */
+export function resolveModels(cfg: TripwireConfig, env = process.env): ModelPlan {
+  const m = (cfg.models ?? {}) as Record<string, string>;
+  const unknown = Object.keys(m).filter((k) => !["lead", "strong", "cheap", "reviewer", "fallback"].includes(k));
+  if (unknown.length) throw new Error(`Unknown key(s) in config models: ${unknown.join(", ")}. Use lead, strong, cheap, reviewer or fallback.`);
+  const order: ProviderId[] = ["anthropic", "google", "openai", "xai", "ollama"];
+  const have = configuredProviders(env);
+  const primary = order.find((p) => have.includes(p) && p !== "ollama") ?? "ollama";
+  const other = order.find((p) => have.includes(p) && p !== primary && p !== "ollama");
+  const strong = m.strong ? parseModel(m.strong) : { provider: primary, model: DEFAULT_MODELS[primary].strong };
+  const cheap = m.cheap ? parseModel(m.cheap) : { provider: primary, model: DEFAULT_MODELS[primary].cheap };
+  return {
+    strong, cheap,
+    lead: m.lead ? parseModel(m.lead) : strong,
+    reviewer: m.reviewer ? parseModel(m.reviewer) : other ? { provider: other, model: DEFAULT_MODELS[other].strong } : strong,
+    fallback: m.fallback ? parseModel(m.fallback) : other ? { provider: other, model: DEFAULT_MODELS[other].cheap } : undefined,
+  };
+}
+
+// ---------- outputs ----------
+
+export const AgentOutput = z.object({
+  status: z.enum(["PASS", "FAIL", "BLOCKED", "PARTIAL"]).describe("PASS: scope works; FAIL: bugs found; BLOCKED: could not test; PARTIAL: ran out of steps"),
+  summary: z.string().describe("what you tested and what you found, plain English, under 120 words"),
+  findingIds: z.array(z.string()).default([]),
+  needsReviewIds: z.array(z.string()).default([]),
+  coverage: z.array(z.object({ feature: z.string(), testType: z.string(), result: z.enum(["Passed", "Failed", "Not run", "Blocked"]) })).default([]),
+  data: z.record(z.string(), z.unknown()).optional().describe("the playbook's own output fields (app map, errorStatesScanned, reviews, ...)"),
+});
+export type AgentOutputT = z.infer<typeof AgentOutput>;
+
+export const LeadOutput = z.object({
+  verdict: z.enum(["Ready", "Ready with risks", "Not ready", "PASS", "WARN", "FAIL"]),
+  executiveSummary: z.string().describe("five sentences, plain English"),
+  confirmedFindingIds: z.array(z.string()),
+  needsReviewIds: z.array(z.string()).default([]),
+  uncovered: z.array(z.object({ area: z.string(), reason: z.string() })).default([]),
+});
+export type LeadOutputT = z.infer<typeof LeadOutput>;
+
+const ReportOutput = z.object({
+  reportMarkdown: z.string().describe("the full report.md"),
+  fixGuides: z.array(z.object({
+    findingId: z.string().describe("the bug's board id, e.g. F-003"),
+    whereToLook: z.string().describe("file and function from the evidence or the finder's hint; else the endpoint or page the evidence points at"),
+    confidence: z.enum(["low", "medium", "high"]),
+    why: z.string().optional().describe("one or two sentences tied to the evidence"),
+    suggestedChange: z.string().optional().describe("one concrete change, not a rewrite"),
+    retest: z.string().optional().describe("the exact check that proves the fix, with expected values"),
+  })).default([]).describe("one Fix Guide per confirmed bug; Tripwire renders the bug files from the board and these"),
+});
+
+// ---------- team ----------
+
+export interface TeamEvent { at: string; type: string; agentId?: string; [k: string]: unknown }
+
+interface AgentRecord {
+  id: string; type: string; tier: Tier; scope: string[]; successCriteria: string[]; stepBudget: number;
+  model: string; status: "queued" | "running" | AgentResult["status"]; stopRequested?: string;
+  inbox: string[]; reported: boolean; result?: AgentResult<AgentOutputT>; startedAt?: string; endedAt?: string;
+  promise?: Promise<void>;
+}
+
+export interface TeamOptions {
+  root: string;
+  cfg: TripwireConfig;
+  kind?: "full" | "smoke" | "regression" | "pr";
+  target?: string;
+  budgetUsd?: number;
+  concurrency?: number;
+  maxAgents?: number;
+  leadStepBudget?: number;
+  models?: ModelPlan;
+  /** Tests inject scripted models here; production uses real providers. */
+  providerFor?: (role: "lead" | Tier | "reviewer" | "report", agentType: string) => LLMProvider;
+  onEvent?: (e: TeamEvent) => void;
+  /** Installed browser engines; detected on this machine when not given (tests pass their own). */
+  engines?: Record<BrowserName, boolean>;
+  /** Extra fields for run.json, for example the dashboard's project id. */
+  meta?: Record<string, unknown>;
+  /** Extra instructions for the Lead from whoever started the run (the dashboard, a regression re-run). */
+  brief?: string;
+  /** Print report.pdf when the run ends (default true; tests turn it off to stay quick). */
+  reportPdf?: boolean;
+  /** Use this run folder (the PR flow makes it first, because the builds log into it). */
+  runDir?: string;
+  /** PR runs: the change, the repo it lives in and the plan (null until Change Impact has mapped it). */
+  pr?: { info: PrInfo; repo: string; summary: ChangeSummary; plan: ChangePlan | null };
+}
+
+
+export class Team {
+  readonly run: RunHandle;
+  readonly opts: TeamOptions;
+  readonly models: ModelPlan;
+  private agents = new Map<string, AgentRecord>();
+  private counters = new Map<string, number>();
+  private custom = new Map<string, AgentType>();
+  private running = 0;
+  private queue: (() => void)[] = [];
+  private leadInbox: string[] = [];
+  private changed?: () => void;
+  plan?: unknown;
+  engines?: Record<BrowserName, boolean>;
+  /** Engines the plan asked for that are not installed here; reported as uncovered. */
+  private missingEngines = new Set<BrowserName>();
+  coverage: { feature: string; cells: Record<string, string> }[] = [];
+
+  constructor(opts: TeamOptions) {
+    this.opts = opts;
+    this.models = opts.models ?? resolveModels(opts.cfg);
+    const target = opts.pr?.info.headUrl ?? opts.target ?? opts.cfg.targets[0].url;
+    const kind = opts.pr ? "pr" : opts.kind ?? "full";
+    this.run = startRun(opts.root, opts.cfg, { ...opts.meta, kind, target, models: this.models, ...(opts.pr ? { pr: opts.pr.info } : {}) }, { usd: opts.budgetUsd ?? opts.cfg.budgetUsd ?? 5 }, opts.runDir);
+    this.prPlan = opts.pr?.plan ?? undefined;
+  }
+
+  /** The change plan of a PR run; only its agent types (plus Reviewer and Recon) can be spawned. */
+  prPlan?: ChangePlan;
+  get isPr() { return !!this.opts.pr; }
+
+  // ----- events -----
+  emit(e: Omit<TeamEvent, "at">) {
+    const ev = { at: new Date().toISOString(), ...e } as TeamEvent;
+    appendFileSync(join(this.run.dir, "events.jsonl"), JSON.stringify(ev) + "\n");
+    try { this.opts.onEvent?.(ev); } catch {}
+    if (e.type === "agent.done" || e.type === "agent.request") this.changed?.();
+  }
+  private onAgentEvent = (e: AgentEvent) => {
+    if (e.type === "tool") this.emit({ type: "tool", agentId: e.agentId, tool: e.step.tool, ok: e.step.ok, ms: e.step.ms, output: e.step.output.slice(0, 300) });
+    else if (e.type === "llm") this.emit({ type: "llm", agentId: e.agentId, provider: e.provider, model: e.model, inputTokens: e.inputTokens, outputTokens: e.outputTokens, costUsd: e.costUsd, text: e.text, calls: e.calls });
+    else this.emit({ type: "agent.status", agentId: e.agentId, status: e.status, detail: e.detail });
+  };
+
+  // ----- models -----
+  private provider(role: "lead" | Tier | "reviewer" | "report", agentType: string): LLMProvider {
+    if (this.opts.providerFor) return this.opts.providerFor(role, agentType);
+    const spec = role === "lead" ? this.models.lead : role === "reviewer" ? this.models.reviewer : role === "strong" ? this.models.strong : this.models.cheap;
+    const router = new ModelRouter(createProvider(spec), this.models.fallback && this.models.fallback.provider !== spec.provider ? createProvider(this.models.fallback) : undefined);
+    router.onSwitch = (from, to, err) => this.emit({ type: "model.fallback", agentType, from: `${from.id}:${from.model}`, to: `${to.id}:${to.model}`, error: String((err as Error)?.message ?? err).slice(0, 200) });
+    return router;
+  }
+
+  // ----- queue -----
+  private async slot() {
+    const max = this.opts.concurrency ?? 4;
+    if (this.running < max) { this.running++; return; }
+    await new Promise<void>((r) => this.queue.push(r));
+    this.running++;
+  }
+  private release() { this.running--; this.queue.shift()?.(); }
+
+  // ----- context for agents -----
+  /** One line on which browser engines can be opened on this machine. */
+  enginesNote() {
+    if (!this.engines) return "";
+    const have = ENGINES.filter((e) => this.engines![e]);
+    const missing = ENGINES.filter((e) => !this.engines![e]);
+    return missing.length
+      ? `Browser engines installed here: ${have.join(", ") || "none"}. Not installed: ${missing.join(", ")}. browser.open fails for those, so do not plan or assign them; record them as Not run (the user can add them with ${installHint(missing)}).`
+      : `Browser engines installed here: ${have.join(", ")}.`;
+  }
+
+  private runtimeNotes(id: string, type: string) {
+    const acc = this.run.vault.describe();
+    return [
+      "## Runtime (App mode)",
+      `You are agent \`${id}\` (${type}) in a Tripwire run. Use only the tools you are given; the Mode A equivalents in the playbooks do not apply.`,
+      `Allowed targets: ${this.opts.cfg.targets.map((t) => `${t.url} (${t.env})`).join(", ")}. Everything else is blocked in code.`,
+      acc.length ? `Test accounts (use the placeholder for passwords, it is filled in for you): ${acc.map((a) => `${a.role}: ${a.email} / ${a.password}`).join("; ")}.` : "No test accounts are configured.",
+      this.enginesNote(),
+      "Evidence: browser.screenshot, a11y.scan, layout.check, browser.console/network with save, and api.request with save return file paths. Cite those exact paths in findings.post evidence.",
+      "Dialogs: a confirm, alert or prompt that an action opens is dismissed unless you pass dialog: \"accept\" on that click, press, select or goto. Every tool result lists the dialogs it saw, so read them before you conclude that a button does nothing.",
+      "Playwright can click controls a person cannot reach. When a result has a warning, or layout.check reports an issue, believe that over a successful click.",
+      "Post each problem with findings.post as soon as you have evidence. Check findings.list first so you do not refile what others found.",
+      "You never spawn agents. If you need another kind of tester, call agent.request and the Lead decides.",
+      this.prNotes(type),
+      "When done (or nearly out of steps), call submit_result once.",
+    ].filter(Boolean).join("\n");
+  }
+
+  /** What every agent in a PR run needs to know: which build is which, and the Reviewer's base check. */
+  private prNotes(type: string) {
+    const pr = this.opts.pr?.info;
+    if (!pr) return "";
+    const lines = [
+      `This is a pull request run${pr.number ? ` (#${pr.number}${pr.title ? `: ${pr.title}` : ""})` : ""}: \`${pr.head}\` into \`${pr.base}\`. Test the change at ${pr.headUrl}; that is the build with the change.`,
+    ];
+    if (type === "reviewer") {
+      lines.push(pr.baseUrl
+        ? `The base build (${pr.base} before this change) runs at ${pr.baseUrl}. For every bug you review, repeat the same steps there and pass onBase in findings.review: "reproduces" if the same problem happens on the base build (it was already there, so it does not count against this change), "does not reproduce" if the base build works. Save evidence from the base build too.`
+        : `There is no base build to compare with, so pass onBase: "not checked" in findings.review.`);
+    } else if (pr.baseUrl) {
+      lines.push(`Do not test ${pr.baseUrl}; the Reviewer uses it to check whether a bug was already there.`);
+    }
+    return lines.join("\n");
+  }
+
+  private requestTool(fromId: string): Tool {
+    return defineTool({
+      name: "agent.request",
+      description: "Ask the Lead for another agent or for help (you cannot spawn agents yourself).",
+      schema: z.object({ need: z.string().describe("what kind of testing is needed"), reason: z.string(), scope: z.array(z.string()).default([]) }),
+      run: async (i) => {
+        this.leadInbox.push(`${fromId} requests: ${i.need} on ${i.scope.join(", ") || "(no scope)"}. Reason: ${i.reason}`);
+        this.emit({ type: "agent.request", agentId: fromId, need: i.need, reason: i.reason, scope: i.scope });
+        return { sent: true };
+      },
+    });
+  }
+
+  // ----- spawn -----
+  spawn(req: { type: string; scope: string[]; successCriteria: string[]; tier?: Tier; stepBudget?: number; brief?: string }) {
+    const def = AGENT_TYPES[req.type] ?? this.custom.get(req.type);
+    if (!def) throw new Error(`Unknown agent type "${req.type}". Built-in: ${Object.keys(AGENT_TYPES).join(", ")}. Custom: ${[...this.custom.keys()].join(", ") || "none"} (create one with agent.define).`);
+    if (this.isPr && this.prPlan && !this.prPlan.allowedTypes.includes(req.type)) {
+      throw new Error(`"${req.type}" is not in this PR's change plan (${this.prPlan.allowedTypes.join(", ")}), so it cannot run here. List what it would have covered as uncovered in run.compile.`);
+    }
+    if (this.run.cost.stopSpawning) throw new Error(`Budget at ${Math.round(this.run.cost.used * 100)}%: no new agents. Compile now and list what is uncovered.`);
+    const max = this.opts.maxAgents ?? 25;
+    if (this.agents.size >= max) throw new Error(`Agent limit (${max}) reached for this run. Compile with what you have.`);
+    const n = (this.counters.get(req.type) ?? 0) + 1;
+    this.counters.set(req.type, n);
+    const id = `${req.type}-${n}`;
+    const tier = req.tier ?? def.tier;
+    const role = req.type === "reviewer" ? "reviewer" : tier;
+    const model = this.provider(role, req.type);
+    const rec: AgentRecord = { id, type: req.type, tier, scope: req.scope, successCriteria: req.successCriteria, stepBudget: Math.min(req.stepBudget ?? def.stepBudget, 150), model: `${model.id}:${model.model}`, status: "queued", inbox: [], reported: false };
+    this.agents.set(id, rec);
+    this.emit({ type: "agent.spawn", agentId: id, agentType: req.type, tier, model: rec.model, scope: req.scope, successCriteria: req.successCriteria, stepBudget: rec.stepBudget });
+
+    const system = buildSystem(this.opts.root, def.playbook ?? req.type, this.runtimeNotes(id, req.type));
+    const task = [
+      `Assignment from the Lead for ${id}:`,
+      `Scope: ${req.scope.join(", ")}`,
+      `Success criteria:\n${req.successCriteria.map((c) => `- ${c}`).join("\n")}`,
+      req.brief ? `Notes from the Lead: ${req.brief}` : "",
+      `Board so far: ${this.boardSummary(12)}`,
+    ].filter(Boolean).join("\n\n");
+    const rea = req.type === "recon" && reaEnabled(this.opts.cfg);
+    const tools = [...pick(ALL, def.tools).filter((t) => rea || !t.name.startsWith("rea.")), this.requestTool(id)];
+    const context: ToolContext = agentContext(this.run, id);
+    // REA reads Recon's own page over a DevTools port that only this session's Chromium opens.
+    if (tools.some((t) => t.name.startsWith("rea."))) context.browser.devtools = true;
+
+    rec.promise = (async () => {
+      await this.slot();
+      try {
+        if (rec.stopRequested || this.run.kill.killed) { rec.status = "stopped"; return; }
+        rec.status = "running"; rec.startedAt = new Date().toISOString();
+        rec.result = await runAgent(this.run, {
+          id, system, task, model, tools, stepBudget: rec.stepBudget, outputSchema: AgentOutput, context,
+          onEvent: this.onAgentEvent, inbox: () => rec.inbox.splice(0), shouldStop: () => rec.stopRequested,
+        }) as AgentResult<AgentOutputT>;
+        rec.status = rec.result.status;
+      } catch (e) {
+        rec.status = "failed";
+        rec.result = { agentId: id, status: "failed", text: "", stepsUsed: 0, turns: 0, error: (e as Error).message, messages: [] };
+      } finally {
+        rec.endedAt = new Date().toISOString();
+        this.saveAgent(rec);
+        this.emit({ type: "agent.done", agentId: id, status: rec.status, stepsUsed: rec.result?.stepsUsed, summary: rec.result?.output?.summary, error: rec.result?.error });
+        this.release();
+      }
+    })();
+    return { id, model: rec.model, tier, stepBudget: rec.stepBudget, queued: this.running >= (this.opts.concurrency ?? 4) };
+  }
+
+  private saveAgent(rec: AgentRecord) {
+    mkdirSync(join(this.run.dir, "agents"), { recursive: true });
+    const { promise: _p, inbox: _i, ...rest } = rec;
+    const result = rec.result ? { ...rec.result, messages: undefined } : undefined;
+    writeFileSync(join(this.run.dir, "agents", `${rec.id}.json`), JSON.stringify({ ...rest, result }, null, 2));
+    if (rec.type === "recon" && rec.result?.output?.data) {
+      writeFileSync(join(this.run.dir, "app-map.json"), JSON.stringify(rec.result.output.data, null, 2));
+    }
+  }
+
+  // ----- lead operations -----
+  private boardSummary(limit = 40) {
+    const b = boardState(this.run.dir);
+    if (!b.length) return "empty";
+    return b.slice(-limit).map((e) => `${e.id} [${e.type}${e.severity ? " " + e.severity : ""}${e.duplicateOf ? " dup of " + e.duplicateOf : ""}${e.reviewedBy ? " reviewed" : ""}] ${e.title} (${e.page ?? "?"}, by ${e.agent})`).join("\n");
+  }
+
+  private agentReport(rec: AgentRecord) {
+    const o = rec.result?.output;
+    const data = o?.data ? JSON.stringify(o.data) : "";
+    return {
+      id: rec.id, type: rec.type, status: rec.status, stepsUsed: rec.result?.stepsUsed, stepBudget: rec.stepBudget,
+      result: o ? { status: o.status, summary: o.summary, findingIds: o.findingIds, needsReviewIds: o.needsReviewIds, coverage: o.coverage, data: data.length > 6000 ? data.slice(0, 6000) + "…(full output in agents/" + rec.id + ".json)" : o.data } : undefined,
+      error: rec.result?.error,
+      lastText: !o ? rec.result?.text?.slice(0, 600) : undefined,
+    };
+  }
+
+  /** Waits until at least one agent finishes (or a request arrives, or the timeout), then reports everything new. */
+  async wait(ids: string[] | undefined, timeoutSec = 600) {
+    const watch = [...this.agents.values()].filter((a) => (!ids || ids.includes(a.id)) && !a.reported);
+    const pending = () => watch.filter((a) => a.status === "queued" || a.status === "running");
+    const hasNews = () => this.leadInbox.length > 0 || watch.some((a) => !a.reported && !pending().includes(a));
+    if (watch.length && !hasNews() && pending().length) {
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, timeoutSec * 1000);
+        const onKill = () => { clearTimeout(t); resolve(); };
+        this.run.kill.signal.addEventListener("abort", onKill, { once: true });
+        this.changed = () => { if (hasNews()) { clearTimeout(t); this.changed = undefined; resolve(); } };
+      });
+    }
+    this.changed = undefined;
+    const finished = watch.filter((a) => !pending().includes(a));
+    for (const a of finished) a.reported = true;
+    return {
+      finished: finished.map((a) => this.agentReport(a)),
+      stillRunning: [...this.agents.values()].filter((a) => a.status === "queued" || a.status === "running").map((a) => ({ id: a.id, status: a.status })),
+      requests: this.leadInbox.splice(0),
+      board: this.boardSummary(),
+      budget: this.run.cost.snapshot().budgetUsedPct + "% used",
+      note: watch.length === 0 ? "Nothing to wait for: no unreported agents." : undefined,
+    };
+  }
+
+  define(name: string, playbook: string, base: string, tier: Tier) {
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (!slug) throw new Error("name needs letters or digits");
+    if (AGENT_TYPES[slug]) throw new Error(`"${slug}" is a built-in agent type`);
+    if (!/^# .+/m.test(playbook)) throw new Error("playbook needs a '# <Name> Playbook' title");
+    const missing = PLAYBOOK_SECTIONS.filter((s) => !new RegExp(`^## ${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "m").test(playbook));
+    if (missing.length) throw new Error(`playbook is missing sections: ${missing.join(", ")}`);
+    if (playbook.includes("—")) throw new Error("playbook text must not use em dashes");
+    const dir = join(this.opts.root, "playbooks", "custom");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${slug}.md`), playbook);
+    const from = AGENT_TYPES[base] ?? AGENT_TYPES.functional;
+    const type = `custom-${slug}`;
+    this.custom.set(type, { tier, tools: from.tools, stepBudget: from.stepBudget, playbook: slug });
+    this.emit({ type: "agent.define", agentType: type, base, file: `playbooks/custom/${slug}.md` });
+    return { type, saved: `playbooks/custom/${slug}.md`, tools: from.tools };
+  }
+
+  message(id: string, text: string) {
+    const rec = this.agents.get(id);
+    if (!rec) throw new Error(`no agent ${id}`);
+    if (rec.status !== "running" && rec.status !== "queued") throw new Error(`${id} is ${rec.status}; it cannot receive messages`);
+    rec.inbox.push(`From the Lead: ${text}`);
+    this.emit({ type: "agent.message", agentId: id, text });
+    return { delivered: true };
+  }
+
+  stop(id: string, reason: string) {
+    const rec = this.agents.get(id);
+    if (!rec) throw new Error(`no agent ${id}`);
+    rec.stopRequested = `stopped by the Lead: ${reason}`;
+    this.emit({ type: "agent.stop", agentId: id, reason });
+    return { stopping: id };
+  }
+
+  async allSettled() { await Promise.allSettled([...this.agents.values()].map((a) => a.promise)); }
+
+  // ----- lead tools -----
+  leadTools(): Tool[] {
+    const t = this;
+    return [
+      defineTool({
+        name: "plan.write",
+        description: "Write the test plan (features with routes and risk, critical flows, browsers, viewports, out of scope). Required before wave 1.",
+        schema: z.object({
+          features: z.array(z.object({ name: z.string(), routes: z.array(z.string()), risk: z.enum(["Critical", "High", "Medium", "Low"]) })),
+          criticalFlows: z.array(z.string()),
+          browsers: z.array(z.string()).default(["chromium"]),
+          viewports: z.array(z.string()).default(["1440x900", "375x812"]),
+          outOfScope: z.array(z.object({ item: z.string(), reason: z.string() })).default([]),
+          markdown: z.string().optional().describe("optional extra notes"),
+        }),
+        run: async (i) => {
+          t.plan = i;
+          const md = [`# Test plan`, "", "| Feature | Routes | Risk |", "|---|---|---|", ...i.features.map((f) => `| ${f.name} | ${f.routes.join(", ")} | ${f.risk} |`), "", "## Critical flows", ...i.criticalFlows.map((f) => `- ${f}`), "", `Browsers: ${i.browsers.join(", ")}. Viewports: ${i.viewports.join(", ")}.`, "", "## Out of scope", ...(i.outOfScope.length ? i.outOfScope.map((o) => `- ${o.item}: ${o.reason}`) : ["- nothing"]), i.markdown ? `\n${i.markdown}` : ""].join("\n");
+          writeFileSync(join(t.run.dir, "plan.md"), md);
+          writeFileSync(join(t.run.dir, "plan.json"), JSON.stringify(i, null, 2));
+          t.emit({ type: "plan", features: i.features.length, criticalFlows: i.criticalFlows.length });
+          const missing = i.browsers.filter((b): b is BrowserName => (ENGINES as string[]).includes(b) && !!t.engines && !t.engines[b as BrowserName]);
+          for (const m of missing) t.missingEngines.add(m);
+          return missing.length
+            ? { saved: "plan.md", note: `${missing.join(" and ")} ${missing.length > 1 ? "are" : "is"} not installed on this machine, so ${missing.length > 1 ? "they" : "it"} will be reported as not covered. Do not assign ${missing.length > 1 ? "them" : "it"} to agents.` }
+            : { saved: "plan.md" };
+        },
+      }),
+      defineTool({
+        name: "agent.spawn",
+        description: `Start a sub-agent. Built-in types: ${Object.keys(AGENT_TYPES).join(", ")}, plus any custom-<name> type you create with agent.define. Give a narrow scope and checkable success criteria. Agents run in parallel, each with its own browser; call agent.wait to collect results.`,
+        schema: z.object({
+          type: z.string().describe("agent type"),
+          scope: z.array(z.string()).min(1).describe("routes, flows or endpoints"),
+          successCriteria: z.array(z.string()).min(1).describe("checkable statements"),
+          tier: z.enum(["strong", "cheap"]).optional().describe("override the default model tier"),
+          stepBudget: z.number().int().min(5).max(150).optional(),
+          brief: z.string().optional().describe("anything else the agent should know (hints, findings to verify)"),
+        }),
+        run: async (i) => t.spawn(i),
+      }),
+      defineTool({
+        name: "agent.wait",
+        description: "Wait for agents to finish. Returns as soon as any watched agent finishes or one asks you for help, with their outputs, the board and the budget.",
+        schema: z.object({ ids: z.array(z.string()).optional().describe("only these agents (default: all)"), timeoutSec: z.number().int().min(5).max(1800).default(600) }),
+        run: async (i) => t.wait(i.ids, i.timeoutSec),
+      }),
+      defineTool({
+        name: "agent.message",
+        description: "Send a hint to a running agent (it reads it on its next turn).",
+        schema: z.object({ id: z.string(), text: z.string() }),
+        run: async (i) => t.message(i.id, i.text),
+      }),
+      defineTool({
+        name: "agent.stop",
+        description: "Stop one agent (stuck, repeating errors, or no longer needed). Respawn with a narrower scope if needed.",
+        schema: z.object({ id: z.string(), reason: z.string() }),
+        run: async (i) => t.stop(i.id, i.reason),
+      }),
+      defineTool({
+        name: "agent.define",
+        description: "Create a custom agent type when no built-in agent fits a gap. The playbook must use the standard sections (Mission, When the Lead should use this agent, Inputs you will receive, Procedure, Techniques and checklists, How to judge pass or fail, Worked examples, Common false positives to avoid, Output schema, Stop conditions). Saved to playbooks/custom/.",
+        schema: z.object({ name: z.string(), playbook: z.string().describe("full Markdown playbook"), baseToolsFrom: z.string().default("functional").describe("built-in type whose tools it gets"), tier: z.enum(["strong", "cheap"]).default("cheap") }),
+        run: async (i) => t.define(i.name, i.playbook, i.baseToolsFrom, i.tier),
+      }),
+      defineTool({
+        name: "board.read",
+        description: "Read the findings board (latest state of every finding with evidence count, reviewer and merges).",
+        schema: z.object({ type: z.enum(["bug", "observation", "needs_review"]).optional() }),
+        run: async (i) => boardState(t.run.dir).filter((e) => !i.type || e.type === i.type).map((e) => ({
+          id: e.id, type: e.type, severity: e.severity, priority: e.priority, title: e.title, page: e.page, element: e.element, agents: e.agents,
+          evidence: e.evidence?.length ?? 0, reproduced: e.reproduced, reviewedBy: e.reviewedBy, duplicateOf: e.duplicateOf, steps: e.stepsToReproduce, expected: e.expected, actual: e.actual,
+        })),
+      }),
+      ...pick(boardTools, ["findings.review"]),
+      defineTool({
+        name: "coverage.update",
+        description: "Update the coverage matrix (feature x test type). Cells: Passed, Failed, Not run, Blocked.",
+        schema: z.object({ rows: z.array(z.object({ feature: z.string(), cells: z.record(z.string(), z.enum(["Passed", "Failed", "Not run", "Blocked"])) })) }),
+        run: async (i) => {
+          for (const r of i.rows) {
+            const row = t.coverage.find((c) => c.feature === r.feature);
+            if (row) Object.assign(row.cells, r.cells); else t.coverage.push({ feature: r.feature, cells: { ...r.cells } });
+          }
+          writeFileSync(join(t.run.dir, "coverage.md"), coverageMarkdown(t.coverage));
+          return { rows: t.coverage.length, notRun: t.coverage.flatMap((c) => Object.entries(c.cells).filter(([, v]) => v === "Not run").map(([k]) => `${c.feature}/${k}`)) };
+        },
+      }),
+      defineTool({
+        name: "budget.status",
+        description: "Tokens and cost so far, per agent and total.",
+        schema: z.object({}),
+        run: async () => t.run.cost.snapshot(),
+      }),
+    ];
+  }
+
+  // ----- the run -----
+  async runLead() {
+    const lead = this.provider("lead", "lead");
+    const cfg = this.opts.cfg;
+    // Saved regression cases (tripwire-runs/cases/) are shared by both modes.
+    const cases = listCases(this.opts.root, cfg.name);
+    const kind = this.isPr ? "pr" : this.opts.kind ?? "full";
+    const task = [
+      `Run kind: ${kind}. Project: ${cfg.name}.`,
+      this.prBrief(),
+      `Allowed targets: ${cfg.targets.map((x) => `${x.url} (${x.env})`).join(", ")}. Main target: ${this.opts.target ?? cfg.targets[0].url}.`,
+      cfg.criticalFlows?.length ? `Critical flows from the config:\n${cfg.criticalFlows.map((f) => `- ${f}`).join("\n")}` : "No critical flows configured: derive them from Recon.",
+      `Test account roles: ${this.run.vault.describe().map((a) => a.role).join(", ") || "none"}.`,
+      `Saved regression cases: ${cases.length ? cases.map((c) => c.name).join("; ") : "none"}.`,
+      `Budget: $${this.run.cost.budgetUsd}. Spawning stops at 85%. Up to ${this.opts.concurrency ?? 4} agents run at once, at most ${this.opts.maxAgents ?? 25} in total.`,
+      `Agent types: ${Object.entries(AGENT_TYPES).map(([k, v]) => `${k} (${v.tier}, ${v.stepBudget} steps)`).join(", ")}.`,
+      this.enginesNote(),
+      kind === "pr" ? "PR run: write the plan from the change plan above, spawn its agents with the scopes and success criteria given (Smoke first when it is in the plan, as the gate), send every bug (any severity) to a reviewer so it is checked on the base build, then compile with PASS, WARN or FAIL."
+        : kind === "smoke" ? "Smoke run: recon (small), smoke on the main journey, review anything High or Critical, compile." : "Follow your procedure: recon, plan, smoke gate, wave 1 in parallel, monitor, fill gaps (check each agent's required output fields), review every High/Critical with a reviewer, then compile.",
+      "You never test yourself: you have no browser. Finish by calling run.compile with the verdict.",
+      this.opts.brief ? `## Brief from whoever started this run\n${this.opts.brief}` : "",
+    ].filter(Boolean).join("\n\n");
+    const result = await runAgent(this.run, {
+      id: "lead", system: buildSystem(this.opts.root, "lead", "## Runtime (App mode)\nYour tools: plan.write, agent.spawn, agent.wait, agent.message, agent.stop, agent.define, board.read, findings.review, coverage.update, budget.status, run.compile. agent.wait blocks until an agent finishes, so spawn a wave, then wait."),
+      task, model: lead, tools: this.leadTools(), stepBudget: this.opts.leadStepBudget ?? 120,
+      outputSchema: LeadOutput, submitName: "run.compile", submitDescription: "Compile the run: verdict, five-sentence executive summary, confirmed and needs-review finding ids, and what was left uncovered. Ends the run.",
+      onEvent: this.onAgentEvent,
+    });
+    return result;
+  }
+
+  private prBrief() {
+    const pr = this.opts.pr;
+    if (!pr) return "";
+    const { info, summary } = pr;
+    const plan = this.prPlan;
+    return [
+      "## The change",
+      `Pull request${info.number ? ` #${info.number}` : ""}${info.title ? `: ${info.title}` : ""}. \`${info.head}\` (${info.headSha.slice(0, 7)}) into \`${info.base}\` (${info.baseSha.slice(0, 7)}).`,
+      info.body ? `Description: ${info.body.slice(0, 1500)}` : "",
+      `Head build (test this): ${info.headUrl}. ${info.baseUrl ? `Base build (only the Reviewer opens it, to check whether a bug was already there): ${info.baseUrl}.` : "No base build: every bug counts as new."}`,
+      `Changed files (${summary.files.length}, +${summary.additions} / -${summary.deletions}): ${summary.files.slice(0, 40).map((f) => `${f.path} (${f.status}, ${f.class})`).join("; ")}.`,
+      plan ? `## Change plan (${plan.source === "code" ? "decided by Tripwire's rules" : plan.source === "change-impact" ? "from the Change Impact agent" : "fallback"})\nRisk: ${plan.risk}. ${plan.riskReason}\n${plan.agents.map((a) => `- ${a.type}: scope ${a.scope.join("; ")}. Success: ${a.successCriteria.join("; ")}. Why: ${a.why}`).join("\n")}\nOnly these types can be spawned: ${plan.allowedTypes.join(", ")} (recon only for the touched areas). Anything else is refused; list it as uncovered.` : "",
+      plan && Object.keys(plan.fixHints).length ? `Fix hints for bug reports: ${JSON.stringify(plan.fixHints).slice(0, 2500)}` : "",
+      "Verdict rules (checked in code): FAIL when a new High or Critical bug is confirmed, WARN for only new Medium or Low, PASS for none. A bug the Reviewer reproduces on the base build was already there and does not count.",
+    ].filter(Boolean).join("\n");
+  }
+
+  /** Change Impact maps the diff to features and recommends agents (strong tier, read-only git). */
+  async changeImpact(): Promise<ChangePlan> {
+    const pr = this.opts.pr!;
+    const id = "change-impact-1";
+    const model = this.provider("strong", "change-impact");
+    this.emit({ type: "agent.spawn", agentId: id, agentType: "change-impact", tier: "strong", model: `${model.id}:${model.model}`, scope: [`${pr.info.base}...${pr.info.head}`], successCriteria: ["every changed file mapped to features", "a recommended plan"], stepBudget: 30 });
+    const ctx = {
+      url: pr.info.headUrl, criticalFlows: this.opts.cfg.criticalFlows ?? [],
+      cases: listCases(this.opts.root, this.opts.cfg.name), knownTypes: Object.keys(AGENT_TYPES),
+    };
+    const notes = [
+      "## Runtime (App mode)",
+      `You are agent \`${id}\` (change-impact). Your tools read the repository at this PR's two refs only: git.diff, git.files, git.read, git.grep (ref "head" or "base"). You have no browser.`,
+      `Base: ${pr.info.base} (${pr.info.baseSha.slice(0, 7)}). Head: ${pr.info.head} (${pr.info.headSha.slice(0, 7)}). The head build runs at ${pr.info.headUrl}; scopes may name its pages.`,
+      `Agent types you can recommend: ${Object.keys(AGENT_TYPES).filter((t) => t !== "reviewer" && t !== "recon").join(", ")}.`,
+      `Critical flows: ${ctx.criticalFlows.join("; ") || "none configured"}. Saved regression cases: ${ctx.cases.map((c) => `${c.name}${c.tags?.length ? ` [${c.tags.join(", ")}]` : ""}`).join("; ") || "none"}.`,
+      "Post one observation with findings.post: the overall risk and the top three risky changes. Then call submit_result with the Output schema.",
+    ].join("\n");
+    const task = [
+      "Map this change to features and recommend the agents to test it.",
+      `Pull request${pr.info.number ? ` #${pr.info.number}` : ""}${pr.info.title ? `: ${pr.info.title}` : ""}${pr.info.body ? `\nDescription: ${pr.info.body.slice(0, 1500)}` : ""}`,
+      `Changed files: ${pr.summary.files.map((f) => `${f.path} (${f.status}, +${f.additions}/-${f.deletions}, ${f.class})`).join("; ")}.`,
+    ].join("\n\n");
+    let impact: z.infer<typeof ChangeImpactOutput> | undefined;
+    let result: AgentResult | undefined;
+    try {
+      result = await runAgent(this.run, {
+        id, system: buildSystem(this.opts.root, "change-impact", notes), task, model,
+        tools: [...gitTools(pr.repo, pr.info.baseSha, pr.info.headSha), ...pick(boardTools, ["findings.post", "findings.list"])],
+        stepBudget: 30, outputSchema: ChangeImpactOutput, context: agentContext(this.run, id), onEvent: this.onAgentEvent,
+      });
+      impact = result.output as typeof impact;
+    } catch (e) {
+      result = { agentId: id, status: "failed", text: "", stepsUsed: 0, turns: 0, error: (e as Error).message, messages: [] };
+    }
+    const plan = impact ? planFromImpact(pr.summary, impact, ctx) : fallbackPlan(pr.summary, ctx, result?.error ?? `Change Impact ended with status ${result?.status}`);
+    saveChange(this.run.dir, { summary: pr.summary, plan, impact, status: "planned" });
+    mkdirSync(join(this.run.dir, "agents"), { recursive: true });
+    writeFileSync(join(this.run.dir, "agents", `${id}.json`), JSON.stringify({ id, type: "change-impact", status: result?.status, result: result ? { ...result, messages: undefined } : undefined }, null, 2));
+    this.emit({ type: "agent.done", agentId: id, status: result?.status ?? "failed", stepsUsed: result?.stepsUsed, summary: impact ? `Risk ${impact.risk}: ${impact.riskReason}` : "No change map, so the fallback plan tests every critical flow.", error: result?.error });
+    this.emit({ type: "pr.plan", source: plan.source, risk: plan.risk, agents: plan.agents.map((a) => a.type) });
+    this.prPlan = plan;
+    return plan;
+  }
+
+  /** Verdict rules are checked in code so a model cannot call a release ready with a confirmed Critical. */
+  checkVerdict(lead: LeadOutputT | undefined, leadError?: string) {
+    if (this.isPr) {
+      // PR verdicts count only bugs the change introduced (a bug the Reviewer reproduced on base does not count).
+      const v = prVerdict(boardState(this.run.dir), { finished: !!lead });
+      const notes = [...v.notes];
+      if (!lead) notes.unshift(`Run incomplete: the Lead did not finish${leadError ? ` (${leadError.slice(0, 200)})` : ""}.`);
+      else if (lead.verdict !== v.verdict) notes.unshift(`Verdict set to ${v.verdict} by Tripwire's rules (the Lead said ${lead.verdict}): ${v.reason}`);
+      return { verdict: v.verdict as string, confirmed: [...v.fresh, ...v.onBase], notes };
+    }
+    const board = boardState(this.run.dir).filter((e) => !e.duplicateOf);
+    const confirmed = board.filter((e) => e.type === "bug");
+    const critical = confirmed.filter((e) => e.severity === "Critical");
+    const high = confirmed.filter((e) => e.severity === "High");
+    const notes: string[] = [];
+    let verdict: string = lead?.verdict ?? (critical.length ? "Not ready" : high.length ? "Ready with risks" : "Ready");
+    // A run the Lead never finished is not evidence the product is fine: it can never come out Ready.
+    if (!lead) {
+      verdict = critical.length ? "Not ready" : "Incomplete";
+      notes.push(`Run incomplete: the Lead did not finish${leadError ? ` (${leadError.slice(0, 200)})` : ""}. This verdict is not a release decision.`);
+      return { verdict, confirmed, notes };
+    }
+    if (critical.length && (verdict === "Ready" || verdict === "Ready with risks")) { notes.push(`Verdict changed from ${verdict} to Not ready: ${critical.length} confirmed Critical bug(s).`); verdict = "Not ready"; }
+    if (high.length && verdict === "Ready") { notes.push(`Verdict changed from Ready to Ready with risks: ${high.length} confirmed High bug(s).`); verdict = "Ready with risks"; }
+    return { verdict, confirmed, notes };
+  }
+
+  async compile(lead?: AgentResult<LeadOutputT>) {
+    await this.allSettled();
+    const out = lead?.output;
+    const { verdict, confirmed, notes } = this.checkVerdict(out, lead ? lead.error ?? (lead.output ? undefined : `Lead status ${lead.status}`) : "the Lead did not start");
+    if (!existsSync(join(this.run.dir, "coverage.md"))) writeFileSync(join(this.run.dir, "coverage.md"), coverageMarkdown(this.coverage));
+    const reporter = this.provider("cheap", "report");
+    const board = boardState(this.run.dir);
+    const data = {
+      project: this.opts.cfg.name, kind: this.isPr ? "pr" : this.opts.kind ?? "full", verdict, verdictNotes: notes,
+      ...(this.opts.pr ? { pr: this.opts.pr.info, changePlan: this.prPlan ? { risk: this.prPlan.risk, riskReason: this.prPlan.riskReason, agents: this.prPlan.agents.map((a) => a.type) } : null } : {}),
+      executiveSummary: out?.executiveSummary ?? "The Lead did not finish; this report was compiled from the board.",
+      uncovered: [
+        ...(out?.uncovered ?? []),
+        ...[...this.missingEngines]
+          .filter((e) => !(out?.uncovered ?? []).some((u) => new RegExp(e, "i").test(`${u.area} ${u.reason}`)))
+          .map((e) => ({ area: `${e[0].toUpperCase()}${e.slice(1)} browser`, reason: `not installed on this machine (add it with ${installHint([e])})` })),
+      ],
+      plan: this.plan, coverage: this.coverage, cost: this.run.cost.snapshot(),
+      agents: [...this.agents.values()].map((a) => ({ id: a.id, type: a.type, model: a.model, status: a.status, steps: a.result?.stepsUsed, summary: a.result?.output?.summary })),
+      confirmedBugs: confirmed.filter((e) => !e.duplicateOf),
+      needsReview: board.filter((e) => e.type === "needs_review" && !e.duplicateOf),
+      observations: board.filter((e) => e.type === "observation" && !e.duplicateOf).map((e) => ({ id: e.id, title: e.title, page: e.page })),
+    };
+    this.emit({ type: "compile", verdict, confirmed: data.confirmedBugs.length });
+    let reportMd = "";
+    let fixGuides: z.infer<typeof ReportOutput>["fixGuides"] = [];
+    const killed = this.run.kill.killed;
+    if (!killed) {
+      const r = await runAgent(this.run, {
+        id: "report", system: buildSystem(this.opts.root, "report"), model: reporter, tools: [], stepBudget: 2, outputSchema: ReportOutput, maxTokens: 16000,
+        task: [
+          "Write the run's report.md from this data, and one Fix Guide per confirmed bug.",
+          "Refer to bugs by their board ids (F-003), never BUG-xxx. Tripwire renders the bug files, the HTML report and the PDF from the board itself, so report.md links ids instead of repeating each bug in full.",
+          "Use evidence paths exactly as given (relative to the run folder). Do not invent anything that is not in the data. A Fix Guide with no code or network evidence names the page or endpoint, with confidence low; never guess file names.",
+          JSON.stringify(data),
+        ].join("\n\n"),
+        onEvent: this.onAgentEvent,
+      });
+      if (r.output) { reportMd = r.output.reportMarkdown; fixGuides = r.output.fixGuides; }
+    }
+    if (!reportMd) reportMd = fallbackReport(data);
+    mkdirSync(join(this.run.dir, "bugs"), { recursive: true });
+    writeFileSync(join(this.run.dir, "report.md"), reportMd);
+    if (fixGuides.length) saveFixGuides(this.run.dir, fixGuides, "reporter");
+    // The report reads the verdict, cost and end time from run.json, so they go in first. The status
+    // flips once the report is built, so the dashboard never offers a half-built report.
+    const meta = JSON.parse(readFileSync(join(this.run.dir, "run.json"), "utf8"));
+    const final = { ...meta, endedAt: new Date().toISOString(), verdict, cost: this.run.cost.snapshot(), ...(this.isPr ? { verdictNotes: notes } : {}) };
+    writeFileSync(join(this.run.dir, "run.json"), JSON.stringify(final, null, 2));
+    // A stopped run gets its bug files and HTML report straight away; clips and the PDF can be built
+    // later from the dashboard or with `tripwire report`, so Stop stays quick.
+    const built = await buildReport(this.run.dir, { clips: !killed, pdf: !killed && this.opts.reportPdf !== false });
+    for (const e of built.errors) this.emit({ type: "report.warning", message: e });
+    this.emit({ type: "report.built", clips: built.clips.length, bugFiles: built.bugFiles, pdf: built.pdf ? built.pdf.pages : null });
+    writeFileSync(join(this.run.dir, "run.json"), JSON.stringify({ ...final, status: killed ? "stopped" : "finished" }, null, 2));
+    this.emit({ type: "run.finished", verdict, costUsd: this.run.cost.totalUsd });
+    return { dir: this.run.dir, verdict, report: built.html || join(this.run.dir, "report.html"), pdf: built.pdf?.file ?? null, confirmed: data.confirmedBugs.map((b) => ({ id: b.id, severity: b.severity, title: b.title })), cost: this.run.cost.snapshot() };
+  }
+
+  /** Full run: Lead manages the team, then compile. */
+  async start() {
+    this.engines = this.opts.engines ?? await browserEngines();
+    this.emit({ type: "run.started", kind: this.isPr ? "pr" : this.opts.kind ?? "full", models: this.models, engines: this.engines });
+    let lead: AgentResult<LeadOutputT> | undefined;
+    try {
+      if (this.isPr && !this.prPlan) await this.changeImpact();
+      lead = await this.runLead() as AgentResult<LeadOutputT>;
+    } finally {
+      // Anything the Lead left running is stopped before compiling.
+      for (const a of this.agents.values()) if (a.status === "queued" || a.status === "running") a.stopRequested = "the Lead finished the run";
+      await closeRea(this.run.dir);
+    }
+    return this.compile(lead);
+  }
+}
+
+export function coverageMarkdown(rows: { feature: string; cells: Record<string, string> }[]) {
+  const cols = [...new Set(rows.flatMap((r) => Object.keys(r.cells)))];
+  if (!rows.length) return "# Coverage\n\nThe Lead recorded no coverage matrix.\n";
+  return ["# Coverage", "", `| Feature | ${cols.join(" | ")} |`, `|---|${cols.map(() => "---").join("|")}|`, ...rows.map((r) => `| ${r.feature} | ${cols.map((c) => r.cells[c] ?? "Not run").join(" | ")} |`)].join("\n") + "\n";
+}
+
+function fallbackReport(d: { project: string; verdict: string; executiveSummary: string; confirmedBugs: { id: string; severity?: string; title: string; page?: string }[]; verdictNotes: string[] }) {
+  return [`# ${d.project}: QA report`, "", `**Verdict: ${d.verdict}**`, "", d.executiveSummary, ...d.verdictNotes.map((n) => `\n> ${n}`), "", "## Confirmed bugs", "", "| ID | Severity | Title | Page |", "|---|---|---|---|", ...d.confirmedBugs.map((b) => `| ${b.id} | ${b.severity ?? ""} | ${b.title} | ${b.page ?? ""} |`)].join("\n");
+}

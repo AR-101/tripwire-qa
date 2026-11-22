@@ -1,0 +1,23 @@
+{
+  "name": "@tripwire/cli",
+  "version": "0.1.0",
+  "description": "The tripwire command: run folders, findings board, allowlist guard and test tools for Claude Code mode.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "tripwire": "./bin/tripwire.mjs"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "@tripwire/core": "workspace:*",
+    "@axe-core/playwright": "4.14.0",
+    "playwright": "1.65.0",
+    "zod": "4.6.7",
+    "@tripwire/github": "workspace:*"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts"
+  }
+}

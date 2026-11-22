@@ -1,0 +1,89 @@
+name: Bug report
+description: Something in Tripwire QA does not work as it should
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report.
+
+        **Do not paste API keys, test-account passwords or client data.** Check logs, config and screenshots before you post them. Issues are public.
+
+        Found a security problem in Tripwire QA itself? Do not file it here. See the Security policy.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The exact command or the clicks in the dashboard.
+      placeholder: |
+        1. pnpm tripwire run --kind smoke
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Claude Code mode
+        - App mode
+        - Both
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `pnpm tripwire doctor`
+      description: It costs nothing to run and checks keys for presence only. Read it before pasting anyway.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      placeholder: Windows 11, macOS 15, Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node version
+      description: Output of `node -v`
+      placeholder: v24.11.0
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Tripwire QA version or commit
+      description: Output of `pnpm tripwire --version`, or the commit hash
+  - type: input
+    id: models
+    attributes:
+      label: Provider and models (App mode)
+      placeholder: anthropic, default models
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error text
+      description: Remove keys, passwords, cookies and anything from a client's product first.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed API keys, test-account passwords and client data from everything above
+          required: true
+        - label: I searched existing issues
+          required: true
