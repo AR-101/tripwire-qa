@@ -53,6 +53,8 @@ broke                Book a court and pay  (8.2s)
 bug still there      A wrong password still opens the account address  (2.1s)
 ```
 
+The dashboard shows the same journeys under **Saved tests**, in a section called Instant checks: each card has the steps in plain words, the last result, and a Replay button. When a step was found another way, the card says so and offers "Save the new way".
+
 No model is used, so it costs nothing and gives the same answer every time. There are two kinds of journey:
 
 | Kind | Saved by | A replay that passes means | A replay that fails means |

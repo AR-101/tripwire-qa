@@ -12,6 +12,7 @@ import { activeRuns, ask, branches, listRuns, prComment, readText, runDetail, st
 import { ollamaModels, setKey, setModelDefaults, setOllamaUrl, setRunDefaults, view } from "./settings.ts";
 import { getPlaybook, listPlaybooks, savePlaybook, syncAgents } from "./playbooks.ts";
 import { streamRun } from "./tail.ts";
+import { replaySaved, savedJourneys } from "./journeys.ts";
 import { serveRunFile } from "./files.ts";
 import { buildRunReport, reportStatus, sendPack, sendPdf } from "./reports.ts";
 import { deleteJira, deleteMcp, githubView, jiraView, mcpList, mcpTools, mirrorFeedback, notifyFor, pushRun, runTickets, saveJira, saveMcp, testJira } from "./integrations.ts";
@@ -170,6 +171,8 @@ route("GET", "/api/regression", () => {
   const runs = listRuns();
   return listCases(ROOT).map((c) => ({ ...c, lastRun: c.lastRunId ? runs.find((r) => r.id === c.lastRunId) ?? null : null }));
 });
+route("GET", "/api/journeys", () => savedJourneys());
+route("POST", "/api/journeys/replay", async (c) => replaySaved(await c.body()));
 route("POST", "/api/regression/run", async (c) => startRun({ ...(await c.body()), kind: "regression" }));
 route("GET", "/api/pulls", () => listRuns().filter((r) => r.kind === "pr"));
 route("GET", "/api/runs/:id/pr/comment", (c) => prComment(c.params[0]));

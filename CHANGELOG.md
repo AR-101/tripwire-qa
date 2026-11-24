@@ -34,6 +34,8 @@ All notable changes to Tripwire QA are recorded here. The format follows
 - Saved journeys: a named journey both browser engines agree on is saved as data and as a
   Playwright test. `tripwire journeys [runId] [--all]` replays them by code with no model and
   says still works, broke, bug still there or bug no longer shows. Passwords stay out of the files.
+- The dashboard's Saved tests page shows saved journeys as Instant checks, with a Replay button,
+  the last result and the step that failed.
 - Locator-only repair: a replay that cannot find an element tries other ways recorded when the
   journey was saved, and `--repair` saves the one that worked. Expectations are never changed.
 - `secondEngine: false` in the config turns the Selenium re-checks off.

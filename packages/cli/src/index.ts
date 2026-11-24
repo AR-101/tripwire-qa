@@ -397,9 +397,10 @@ async function main() {
     const guard = new core.Guard(cfg), rate = new core.RateLimiter(), kill = new core.KillSwitch(), vault = core.Vault.fromConfig(cfg);
     process.once("SIGINT", () => { void kill.kill("stopped by user"); });
     const results = [];
-    for (const { dir, journey } of byName.values()) {
+    for (const { dir, file, journey } of byName.values()) {
       say(`replaying "${journey.name}"...`);
       const r = await core.replayJourney({ journey, baseUri: base, guard, rate, kill, vault, runDir: dir });
+      core.saveJourneyResult(file, r);
       let repaired = false;
       if (r.repairs.length && p.bool.repair) { core.saveJourney(dir, base, core.repairJourney(journey, r.repairs), vault); repaired = true; }
       results.push({ ...r, run: rel(root, dir), repaired });

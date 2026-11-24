@@ -101,7 +101,7 @@ export function saveJourney(runDir: string, baseUri: string, j: Journey, vault: 
   if (!existsSync(join(proj, "package.json"))) writeFileSync(join(proj, "package.json"), `${JSON.stringify({ name: "tripwire-journeys", private: true, type: "module", scripts: { test: "playwright test" }, devDependencies: { "@playwright/test": playwrightVersion() } }, null, 2)}\n`);
   writeFileSync(join(proj, "playwright.config.mjs"), `// The address under test comes from TRIPWIRE_BASE_URI, with the target Tripwire tested as the default.\nexport default { testMatch: "*.spec.mjs", use: { baseURL: process.env.TRIPWIRE_BASE_URI || ${js(baseUri.replace(/\/$/, ""))} } };\n`);
   writeFileSync(join(proj, `${file}.spec.mjs`), vault.redact(renderPlaywrightSpec(clean)));
-  return { journey: `exports/journeys/${file}.json`, test: `exports/playwright/${file}.spec.mjs` };
+  return { journey: `exports/journeys/${file}.json`, test: `exports/playwright/${file}.spec.mjs`, file: join(data, `${file}.json`) };
 }
 
 export function listJourneys(runDir: string): { file: string; journey: Journey }[] {
@@ -111,6 +111,34 @@ export function listJourneys(runDir: string): { file: string; journey: Journey }
     const r = JourneySchema.safeParse(JSON.parse(readFileSync(join(dir, f), "utf8")));
     return r.success ? [{ file: join(dir, f), journey: r.data }] : [];
   });
+}
+
+/** One step in plain words, for people. A password placeholder is named, never shown. */
+export function describeStep(s: ReplayStep): string {
+  const what = s.target ? describe(s.target) : "";
+  const typed = (s.value ?? "").replace(ACCOUNT, (_m, role: string, field: string) => `the ${role.trim()} ${field}`);
+  if (s.do === "goto") return `Go to ${s.url ?? "/"}`;
+  if (s.do === "click") return `Click ${what}`;
+  if (s.do === "fill") return `Type ${/^the \S+ \w+$/.test(typed) ? typed : `"${typed}"`} into ${what}`;
+  if (s.do === "select") return `Choose "${s.value ?? ""}" in ${what}`;
+  if (s.do === "press") return `Press ${s.value ?? "Enter"}`;
+  if (s.do === "expectText") return `Expect to see "${s.text ?? ""}"`;
+  if (s.do === "expectNoText") return `Expect not to see "${s.text ?? ""}"`;
+  return `Expect the address to contain "${s.url ?? ""}"`;
+}
+
+/** The last replay of a journey, kept beside it so the dashboard and the CLI show the same thing. */
+export interface JourneyLast { at: string; outcome: JourneyResult["outcome"]; good: boolean; passed: boolean; ms: number; failedStep?: { n: number; detail: string }; repairs: Repair[] }
+const lastFile = (journeyFile: string) => join(journeyFile, "..", "results", journeyFile.split(/[\\/]/).pop()!);
+export function saveJourneyResult(journeyFile: string, r: JourneyResult): JourneyLast {
+  const bad = r.passed ? undefined : r.steps.at(-1);
+  const last: JourneyLast = { at: new Date().toISOString(), outcome: r.outcome, good: r.good, passed: r.passed, ms: r.ms, ...(bad ? { failedStep: { n: bad.n, detail: bad.detail } } : {}), repairs: r.repairs };
+  mkdirSync(join(journeyFile, "..", "results"), { recursive: true });
+  writeFileSync(lastFile(journeyFile), `${JSON.stringify(last, null, 2)}\n`);
+  return last;
+}
+export function readJourneyResult(journeyFile: string): JourneyLast | undefined {
+  try { return JSON.parse(readFileSync(lastFile(journeyFile), "utf8")) as JourneyLast; } catch { return undefined; }
 }
 
 // ---------- replay by code ----------
@@ -131,7 +159,8 @@ export interface JourneyResult {
   ms: number;
 }
 
-const describe = (t: Target) => t.role ? `${t.role}${t.name ? ` "${t.name}"` : ""}` : t.label ? `field "${t.label}"` : t.text ? `"${t.text}"` : t.placeholder ? `placeholder "${t.placeholder}"` : t.testId ? `test id ${t.testId}` : t.css ?? "element";
+function describe(t: Target): string { return describeTarget(t); }
+const describeTarget = (t: Target) => t.role ? `${t.role}${t.name ? ` "${t.name}"` : ""}` : t.label ? `field "${t.label}"` : t.text ? `"${t.text}"` : t.placeholder ? `placeholder "${t.placeholder}"` : t.testId ? `test id ${t.testId}` : t.css ?? "element";
 const FIND_MS = 5_000, ALT_MS = 1_500, EXPECT_MS = 6_000;
 
 export interface ReplayJourneyInput { journey: Journey; baseUri: string; guard: Guard; rate: RateLimiter; kill: KillSwitch; vault: Vault; runDir: string }

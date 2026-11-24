@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type Server } from "node:http";
-import { startRun, agentContext, executeTool, secondEngineTools, secondEngineStatus, listJourneys, replayJourney, repairJourney, renderPlaywrightSpec, saveJourney, Vault, type TripwireConfig, type Journey } from "../src/index.ts";
+import { startRun, agentContext, executeTool, secondEngineTools, secondEngineStatus, listJourneys, replayJourney, repairJourney, renderPlaywrightSpec, saveJourney, describeStep, saveJourneyResult, readJourneyResult, Vault, type TripwireConfig, type Journey } from "../src/index.ts";
 
 const SECRET = "hunter2-secret";
 let server: Server;
@@ -153,4 +153,21 @@ test("journeys: nothing replays on production, and saving puts placeholders back
   const json = readFileSync(join(dir, out.journey), "utf8");
   assert.ok(!json.includes(SECRET));
   assert.match(json, /\{\{account\.user\.password\}\}/);
+});
+
+test("journeys: steps read in plain words, and the last result is kept beside the journey", () => {
+  assert.deepEqual(SAVED.steps.map(describeStep), [
+    'Type "a@example.test" into field "Email"',
+    'Type the user password into field "Password"',
+    'Click button "Sign in"',
+    'Expect the address to contain "/account"',
+    'Expect to see "Signed in as a@example.test"',
+  ]);
+  const dir = mkdtempSync(join(tmpdir(), "tw-journey-last-"));
+  const out = saveJourney(dir, base, SAVED, Vault.fromConfig(cfgFor()));
+  assert.equal(readJourneyResult(out.file), undefined);
+  saveJourneyResult(out.file, { name: SAVED.name, kind: "flow", passed: false, outcome: "broke", good: false, ms: 1200, repairs: [], steps: [{ n: 1, do: "fill", ok: true, detail: "typed" }, { n: 2, do: "click", ok: false, detail: "could not find button" }] });
+  const last = readJourneyResult(out.file)!;
+  assert.deepEqual([last.outcome, last.good, last.failedStep], ["broke", false, { n: 2, detail: "could not find button" }]);
+  assert.equal(listJourneys(dir).length, 1, "the result file is not mistaken for a journey");
 });

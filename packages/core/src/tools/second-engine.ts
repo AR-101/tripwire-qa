@@ -245,11 +245,12 @@ export const secondEngineTools = [
       const failed = r.steps.find((s) => !s.ok);
       // Only a journey both engines agree on is worth keeping.
       let saved: { journey: string; test: string } | undefined;
+      const keep = ({ journey, test }: { journey: string; test: string }) => ({ journey, test });
       if (r.passed && i.name) {
         const { saveJourney } = await import("../journeys.ts");
         const base = ctx.cfg.targets.find((t) => new URL(t.url).origin === new URL(i.url, ctx.cfg.targets[0].url).origin)?.url ?? ctx.cfg.targets[0].url;
         const at = new URL(i.url, base);
-        saved = saveJourney(ctx.runDir, base, { name: i.name, kind: i.kind, start: `${at.pathname}${at.search}`, viewport: i.viewport, savedBy: ctx.agentId, savedAt: new Date().toISOString(), steps: i.steps.map((s, k) => ({ ...s, ...(r.steps[k]?.alts ? { alts: r.steps[k].alts } : {}) })) }, ctx.vault);
+        saved = keep(saveJourney(ctx.runDir, base, { name: i.name, kind: i.kind, start: `${at.pathname}${at.search}`, viewport: i.viewport, savedBy: ctx.agentId, savedAt: new Date().toISOString(), steps: i.steps.map((s, k) => ({ ...s, ...(r.steps[k]?.alts ? { alts: r.steps[k].alts } : {}) })) }, ctx.vault));
       }
       return {
         ...r,

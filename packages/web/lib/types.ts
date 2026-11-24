@@ -211,6 +211,27 @@ export interface PlaybookInfo {
   content?: string;
 }
 
+/** A journey both browser engines agreed on, replayed by code with no model. */
+export interface SavedJourney {
+  id: string;
+  name: string;
+  kind: "flow" | "bug";
+  start: string;
+  steps: string[];
+  runId: string;
+  savedBy?: string;
+  savedAt?: string;
+  last?: {
+    at: string;
+    outcome: "still works" | "broke" | "bug still there" | "bug no longer shows";
+    good: boolean;
+    ms: number;
+    failedStep?: { n: number; detail: string };
+    /** Elements that were found another way on the last replay, in plain words. */
+    repairs: { step: number; from: string; to: string }[];
+  };
+}
+
 export interface SavedCase {
   id: string;
   name: string;

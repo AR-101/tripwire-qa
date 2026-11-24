@@ -19,6 +19,7 @@ import { SpringButton } from "@/components/motion/spring-button";
 import { SmearToggle } from "@/components/motion/smear-toggle";
 import { Segmented } from "@/components/motion/segmented";
 import { useToast } from "@/components/motion/toast";
+import { JourneysSection } from "@/components/screens/journeys";
 
 type Browser = "chromium" | "firefox" | "webkit";
 type Result = "passed" | "failed" | "noted" | "never";
@@ -222,14 +223,21 @@ export function RegressionScreen() {
 
   return (
     <Page wide>
-      <PageHeader title="Regression library"
-        description="Journeys the team saved after fixing a bug or guarding a flow. Re-running them is the cheapest run there is: no exploring, just the steps."
-        actions={cases.length ? (
-          <>
+      <PageHeader title="Saved tests"
+        description="Things worth checking again: after a fix, before a release, or any time you want to be sure." />
+      <JourneysSection />
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-[17px] font-semibold"><Repeat className="size-4 text-primary" /> Cases the team replays</h2>
+          <p className="mt-0.5 max-w-[640px] text-[13px] text-muted-foreground">Written in plain words by the testers. The team reads the steps and tries them again, so this uses an AI model and a small budget.</p>
+        </div>
+        {cases.length ? (
+          <div className="flex items-center gap-2">
             {sel.length ? <Button variant="ghost" onClick={() => setSel([])}>Clear {sel.length}</Button> : null}
-            <SpringButton onClick={() => setOpen(true)} disabled={!ids.length}><Repeat /> {label}</SpringButton>
-          </>
-        ) : undefined} />
+            <Button variant="outline" onClick={() => setOpen(true)} disabled={!ids.length}><Repeat /> {label}</Button>
+          </div>
+        ) : null}
+      </div>
       {error ? <Callout tone="error" title="Could not load the library" className="mb-4">{error}</Callout> : null}
       {failed ? (
         <Callout tone="warn" className="mb-4" title={`${failed} case${failed === 1 ? "" : "s"} failed last time`}>
