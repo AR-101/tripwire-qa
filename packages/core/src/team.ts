@@ -18,6 +18,8 @@ import { ModelRouter, configuredProviders, createProvider, DEFAULT_MODELS, type 
 import { defineTool, type Tool, type ToolContext } from "./tools/registry.ts";
 import { browserTools, browserEngines, ENGINES, installHint, type BrowserName } from "./tools/browser.ts";
 import { netTools } from "./tools/net.ts";
+import { secondEngineTools } from "./tools/second-engine.ts";
+import { engineTools, detectStack, pickEngines } from "./engines.ts";
 import { boardTools } from "./tools/board.ts";
 import { reaTools, reaEnabled, closeRea } from "./tools/rea.ts";
 import { gitTools } from "./pr/git.ts";
@@ -31,9 +33,11 @@ import { ChangeImpactOutput, fallbackPlan, planFromImpact, prVerdict, saveChange
 
 import type { Tier } from "./llm/pricing.ts";
 const pick = (tools: Tool[], names: string[]) => tools.filter((t) => names.some((n) => (n.endsWith("*") ? t.name.startsWith(n.slice(0, -1)) : t.name === n)));
-const ALL = [...browserTools, ...netTools, ...boardTools, ...reaTools];
+const ALL = [...browserTools, ...netTools, ...boardTools, ...reaTools, ...secondEngineTools, ...engineTools];
 const TESTER_BOARD = ["findings.post", "findings.list", "evidence.attach", "test.saveCase"];
 const BROWSER = ["browser.*", "a11y.scan", "layout.check"];
+/** The second, independent engine (Selenium). Given to the agents whose results others rely on. */
+const SECOND = "verify.secondEngine";
 
 interface AgentType { tier: Tier; tools: string[]; stepBudget: number; playbook?: string }
 
@@ -41,19 +45,19 @@ interface AgentType { tier: Tier; tools: string[]; stepBudget: number; playbook?
 export const AGENT_TYPES: Record<string, AgentType> = {
   // rea.* only ever goes to Recon (spec 10), and only while REA is on (reaEnabled).
   recon: { tier: "strong", tools: [...BROWSER, "crawl.sitemap", "api.request", "rea.*", "findings.post", "findings.list"], stepBudget: 40 },
-  smoke: { tier: "cheap", tools: [...BROWSER, ...TESTER_BOARD], stepBudget: 15 },
+  smoke: { tier: "cheap", tools: [...BROWSER, SECOND, ...TESTER_BOARD], stepBudget: 15 },
   functional: { tier: "cheap", tools: [...BROWSER, "api.request", ...TESTER_BOARD], stepBudget: 60 },
-  regression: { tier: "cheap", tools: [...BROWSER, ...TESTER_BOARD], stepBudget: 40 },
-  "end-to-end": { tier: "cheap", tools: [...BROWSER, "api.request", ...TESTER_BOARD], stepBudget: 50 },
+  regression: { tier: "cheap", tools: [...BROWSER, SECOND, ...TESTER_BOARD], stepBudget: 40 },
+  "end-to-end": { tier: "cheap", tools: [...BROWSER, SECOND, "api.request", ...TESTER_BOARD], stepBudget: 50 },
   exploratory: { tier: "strong", tools: [...BROWSER, "api.request", ...TESTER_BOARD], stepBudget: 80 },
   "usability-accessibility": { tier: "cheap", tools: [...BROWSER, ...TESTER_BOARD], stepBudget: 40 },
   "cross-browser": { tier: "cheap", tools: [...BROWSER, ...TESTER_BOARD], stepBudget: 50 },
-  api: { tier: "cheap", tools: ["api.request", "crawl.sitemap", ...TESTER_BOARD], stepBudget: 40 },
+  api: { tier: "cheap", tools: ["api.request", "crawl.sitemap", "verify.exportApiTests", ...TESTER_BOARD], stepBudget: 40 },
   performance: { tier: "cheap", tools: [...BROWSER, "perf.lighthouse", "api.request", ...TESTER_BOARD], stepBudget: 20 },
   payments: { tier: "cheap", tools: [...BROWSER, "api.request", ...TESTER_BOARD], stepBudget: 50 },
   forms: { tier: "cheap", tools: [...BROWSER, ...TESTER_BOARD], stepBudget: 50 },
   "security-hygiene": { tier: "cheap", tools: [...BROWSER, "api.request", "crawl.sitemap", ...TESTER_BOARD], stepBudget: 25 },
-  reviewer: { tier: "strong", tools: [...BROWSER, "api.request", "findings.review", "findings.judge", "findings.challenge", ...TESTER_BOARD], stepBudget: 20 },
+  reviewer: { tier: "strong", tools: [...BROWSER, SECOND, "api.request", "verify.exportApiTests", "findings.review", "findings.judge", "findings.challenge", ...TESTER_BOARD], stepBudget: 20 },
   // The Skeptic attacks findings in the challenge round. It can look at the product but cannot post, defend or judge.
   skeptic: { tier: "cheap", tools: [...BROWSER, "api.request", "findings.attack", "findings.challenge", "findings.list"], stepBudget: 25 },
 };
@@ -259,6 +263,7 @@ export class Team {
       `Allowed targets: ${this.opts.cfg.targets.map((t) => `${t.url} (${t.env})`).join(", ")}. Everything else is blocked in code.`,
       acc.length ? `Test accounts (use the placeholder for passwords, it is filled in for you): ${acc.map((a) => `${a.role}: ${a.email} / ${a.password}`).join("; ")}.` : "No test accounts are configured.",
       this.enginesNote(),
+      this.secondEngineNote(type),
       "Evidence: browser.screenshot, a11y.scan, layout.check, browser.console/network with save, and api.request with save return file paths. Cite those exact paths in findings.post evidence.",
       "Dialogs: a confirm, alert or prompt that an action opens is dismissed unless you pass dialog: \"accept\" on that click, press, select or goto. Every tool result lists the dialogs it saw, so read them before you conclude that a button does nothing.",
       "Playwright can click controls a person cannot reach. When a result has a warning, or layout.check reports an issue, believe that over a successful click.",
@@ -267,6 +272,28 @@ export class Team {
       this.prNotes(type),
       "When done (or nearly out of steps), call submit_result once.",
     ].filter(Boolean).join("\n");
+  }
+
+  /** Whether this run may use the second engine: on unless the config says no, and never on production. */
+  private get secondEngineOn() {
+    return this.opts.cfg.secondEngine !== false && process.env.TRIPWIRE_SECOND_ENGINE !== "0" && this.opts.cfg.targets.every((t) => t.env !== "production");
+  }
+
+  /** Tells the agents that hold verify.* what the engine picker decided for this project, and when to use it. */
+  private secondEngineNote(type: string) {
+    const tools = AGENT_TYPES[type]?.tools ?? [];
+    const lines: string[] = [];
+    if (tools.includes(SECOND) && this.secondEngineOn) {
+      lines.push(type === "reviewer"
+        ? "Second engine: before you confirm a Critical or High bug that shows in the browser, replay its steps with verify.secondEngine (Selenium WebDriver, a separate driver). Say in your review whether both engines agree. If they disagree and your steps were right, the bug depends on the engine: mark it needs_review."
+        : "Second engine: when a critical flow passes, replay that one flow with verify.secondEngine (Selenium WebDriver, a separate driver) before you call it passed. A pass that only one engine sees is needs_review, not a pass. Once per flow is enough.");
+    }
+    if (tools.includes("verify.exportApiTests")) {
+      const pick = pickEngines({ check: "api", stack: detectStack(this.opts.cfg.repo), selenium: false });
+      if (pick.handover) lines.push(`Handover: this project is Java, so write each API bug you confirm (and the checks that pass) as REST Assured tests with verify.exportApiTests, and name the file in the finding.`);
+      else lines.push("Handover: verify.exportApiTests writes API checks as REST Assured (Java) tests. Use it only when the Lead's notes ask for Java tests.");
+    }
+    return lines.join("\n");
   }
 
   /** What every agent in a PR run needs to know: which build is which, and the Reviewer's base check. */
@@ -335,7 +362,7 @@ export class Team {
       `Board so far: ${this.boardSummary(12)}`,
     ].filter(Boolean).join("\n\n");
     const rea = req.type === "recon" && reaEnabled(this.opts.cfg);
-    const tools = [...pick(ALL, [...def.tools, ...(extra?.extraTools ?? [])]).filter((t) => rea || !t.name.startsWith("rea.")), ...(internal ? [] : [this.requestTool(id)])];
+    const tools = [...pick(ALL, [...def.tools, ...(extra?.extraTools ?? [])]).filter((t) => (rea || !t.name.startsWith("rea.")) && (this.secondEngineOn || t.name !== SECOND)), ...(internal ? [] : [this.requestTool(id)])];
     const context: ToolContext = agentContext(this.run, id);
     // REA reads Recon's own page over a DevTools port that only this session's Chromium opens.
     if (tools.some((t) => t.name.startsWith("rea."))) context.browser.devtools = true;

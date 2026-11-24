@@ -6,6 +6,19 @@ All notable changes to Tripwire QA are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+**Testing engines**
+- A second engine. Selenium WebDriver replays key results in a separate browser driver:
+  Critical and High bugs before the Reviewer confirms them, and one critical flow that passed
+  before Smoke, Regression or End to end call it passed. A result only one engine sees goes
+  to `needs_review`. Same allowlist and network guard as the main browser, never on production.
+- An engine picker in code: it reads the project's files and what is installed and says which
+  engine does which job, with the reason. `tripwire engines` shows it.
+- REST Assured handover: for Java projects the API and Reviewer agents write the API checks
+  they ran as runnable REST Assured tests, in a small Maven project in the run folder.
+- `secondEngine: false` in the config turns the Selenium re-checks off.
+
 ### Changed
 
 **A new look for the dashboard**

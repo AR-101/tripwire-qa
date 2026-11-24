@@ -33,6 +33,7 @@ const version = (name, pkgJson) => versionsOf.get(name)?.join(", ") ?? (pkgJson 
 const KEY = [
   { label: "REA", pkg: "rea-agents", from: "package.json", licence: "MIT", url: "https://github.com/morluto/rea", note: "Recon. Used as an installed npm package, never vendored." },
   { label: "Playwright", pkg: "playwright", licence: "Apache-2.0", url: "https://github.com/microsoft/playwright", note: "Drives the browser in App mode." },
+  { label: "Selenium WebDriver", pkg: "selenium-webdriver", licence: "Apache-2.0", url: "https://github.com/SeleniumHQ/selenium", note: "The second engine: replays key results in a separate browser driver." },
   { label: "Playwright MCP", pkg: "@playwright/mcp", from: "package.json", licence: "Apache-2.0", url: "https://github.com/microsoft/playwright-mcp", note: "Drives the browser in Claude Code mode." },
   { label: "axe-core", pkg: "axe-core", licence: "MPL-2.0", url: "https://github.com/dequelabs/axe-core", note: "Accessibility scans. Used unmodified." },
   { label: "Lighthouse", pkg: "lighthouse", licence: "Apache-2.0", url: "https://github.com/GoogleChrome/lighthouse", note: "Performance audits." },
@@ -80,6 +81,10 @@ out.push(
   "- Figtree. Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)",
   "- Outfit. Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)",
   "- JetBrains Mono. Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)",
+  "",
+  "## Referenced, not included",
+  "",
+  "- REST Assured (Apache-2.0, https://github.com/rest-assured/rest-assured). Tripwire writes test files that use it. Its code is not in this repository; Maven fetches it when you run those tests.",
   "",
   "## Design inspiration",
   "",

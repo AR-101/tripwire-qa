@@ -16,6 +16,7 @@ Get going
   doctor                   checks Node, the browser, your config, targets and models, with a fix for each
   providers [check]        which AI providers have keys, and a quick check of each
   browsers [install]       which browser engines are installed
+  engines                  which testing engines are ready (Playwright, Selenium, REST Assured) and which one does what here
 
 Test (App mode: keys come from .env; Claude Code mode needs none)
   run                      the whole team: Lead, testers, Reviewer, report. Ctrl+C stops everything
@@ -282,6 +283,18 @@ Claude Code mode (the session runs the users as sub-agents; Tripwire deals and c
 ```text
 tripwire browsers                        which browser engines are installed (chromium, firefox, webkit)
 tripwire browsers install NAME... [--dry-run]   download engines with the pinned Playwright (you run this)
+```
+
+### `engines`
+
+```text
+tripwire engines [--json]
+Shows the testing engines and what each does for this project:
+  Playwright         drives the browser for every agent
+  Selenium WebDriver replays key results in a second, separate driver (starts Chrome once to check it works)
+  REST Assured       the Java form API checks are handed over in; run here only when Java and Maven are installed
+The choice is made in code from the project's files and what is installed, and each line says why.
+Turn the second engine off with secondEngine: false in tripwire.config.ts.
 ```
 
 ### `providers`

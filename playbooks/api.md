@@ -85,6 +85,14 @@ rate. You never write to a production API.
 
 ## Techniques and checklists
 
+**Handing checks to the developers.** When the run gives you `verify.exportApiTests`
+and your notes say the project is Java (or the Lead asks for Java tests), write
+the API checks you ran as REST Assured tests: one check per behaviour, with the
+status and body text that should hold. Export only what you saw happen with
+`api.request`. Never put a password, token or cookie in a check: write
+`${ENV_NAME}` as the header value and it is read from the environment. The tool
+writes the files; it does not run them. Name the file in your finding.
+
 **Expected status codes.**
 
 | Situation | Good | Bad |

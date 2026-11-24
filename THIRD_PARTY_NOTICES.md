@@ -13,6 +13,7 @@ This file is generated. Do not edit it by hand: change `scripts/third-party-noti
 |---|---|---|---|---|
 | [REA](https://github.com/morluto/rea) | `rea-agents` | 6.8.0 | MIT | Recon. Used as an installed npm package, never vendored. |
 | [Playwright](https://github.com/microsoft/playwright) | `playwright` | 1.65.0 | Apache-2.0 | Drives the browser in App mode. |
+| [Selenium WebDriver](https://github.com/SeleniumHQ/selenium) | `selenium-webdriver` | 4.52.0 | Apache-2.0 | The second engine: replays key results in a separate browser driver. |
 | [Playwright MCP](https://github.com/microsoft/playwright-mcp) | `@playwright/mcp` | 0.0.84 | Apache-2.0 | Drives the browser in Claude Code mode. |
 | [axe-core](https://github.com/dequelabs/axe-core) | `axe-core` | 4.14.0, 4.14.1 | MPL-2.0 | Accessibility scans. Used unmodified. |
 | [Lighthouse](https://github.com/GoogleChrome/lighthouse) | `lighthouse` | 13.6.0 | Apache-2.0 | Performance audits. |
@@ -37,6 +38,10 @@ SIL Open Font License, Version 1.1. The licence text is in `packages/core/assets
 - Outfit. Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)
 - JetBrains Mono. Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 
+## Referenced, not included
+
+- REST Assured (Apache-2.0, https://github.com/rest-assured/rest-assured). Tripwire writes test files that use it. Its code is not in this repository; Maven fetches it when you run those tests.
+
 ## Design inspiration
 
 Visual inspiration only. No code or art from these projects is in this repository.
@@ -57,6 +62,8 @@ These production dependencies are not under one of the common permissive licence
 Apache-2.0, MPL-2.0, 0BSD, BlueOak, CC0, Unlicense, Python-2.0, OFL). Each arrives through another
 package and is used as installed.
 
+- pako 1.0.11: (MIT AND Zlib)
+- jszip 3.10.2: (MIT OR GPL-3.0-or-later)
 - @img/sharp-win32-x64 0.35.5: Apache-2.0 AND LGPL-3.0-or-later
 - caniuse-lite 1.0.30001826: CC-BY-4.0
 - elkjs 0.11.1: EPL-2.0
@@ -64,21 +71,30 @@ package and is used as installed.
 
 ## All production dependencies
 
-454 packages, direct and transitive, as reported by `pnpm licenses list --prod`, grouped by licence.
+468 packages, direct and transitive, as reported by `pnpm licenses list --prod`, grouped by licence.
 Optional packages built for one operating system (for example the `@img/sharp-*` binaries) are listed
 for the platform this file was generated on.
+
+### (MIT AND Zlib) (1)
+
+- pako 1.0.11
 
 ### (MIT OR CC0-1.0) (1)
 
 - type-fest 5.10.0
 
+### (MIT OR GPL-3.0-or-later) (1)
+
+- jszip 3.10.2
+
 ### 0BSD (1)
 
 - tslib 2.9.1
 
-### Apache-2.0 (45)
+### Apache-2.0 (47)
 
 - @anthropic-ai/sdk 1.11.0
+- @bazel/runfiles 6.5.0
 - @electric-sql/pglite 0.4.3
 - @electric-sql/pglite-socket 0.1.3
 - @electric-sql/pglite-tools 0.3.3
@@ -120,6 +136,7 @@ for the platform this file was generated on.
 - playwright-core 1.65.0
 - prisma 7.10.1
 - puppeteer-core 25.18.1
+- selenium-webdriver 4.52.0
 - sharp 0.35.5
 - typescript 5.9.3
 - webdriver-bidi-protocol 1.0.2
@@ -213,7 +230,7 @@ for the platform this file was generated on.
 - yargs-parser 22.0.0
 - zod-to-json-schema 3.25.2
 
-### MIT (336)
+### MIT (346)
 
 - @babel/runtime 7.29.14
 - @cfworker/json-schema 4.1.6
@@ -366,6 +383,7 @@ for the platform this file was generated on.
 - content-type 1.0.5, 2.1.0
 - cookie 0.7.2
 - cookie-signature 1.2.2
+- core-util-is 1.0.3
 - cors 2.8.6
 - cross-spawn 7.0.6
 - csstype 3.2.4
@@ -431,6 +449,7 @@ for the platform this file was generated on.
 - https-proxy-agent 7.0.6
 - iconv-lite 0.7.3
 - image-ssim 0.2.0
+- immediate 3.0.6
 - ip-address 10.7.6
 - ipaddr.js 1.9.1
 - is-docker 2.2.1, 3.0.0
@@ -440,6 +459,7 @@ for the platform this file was generated on.
 - is-property 1.0.2
 - is-safe-filename 0.1.1
 - is-wsl 2.2.0, 3.1.1
+- isarray 1.0.0
 - jiti 2.7.0
 - jose 6.2.18
 - js-library-detector 6.7.0
@@ -449,6 +469,7 @@ for the platform this file was generated on.
 - jwa 2.0.1
 - jws 4.0.1
 - libsql 0.5.29
+- lie 3.3.0
 - lodash 4.18.1
 - lru.min 1.1.5
 - magic-string 1.4.5
@@ -485,6 +506,7 @@ for the platform this file was generated on.
 - pkg-types 2.4.0
 - postcss 8.5.23
 - powershell-utils 0.2.1
+- process-nextick-args 2.0.1
 - proper-lockfile 4.1.2
 - proxy-addr 2.0.8
 - pure-rand 6.1.0
@@ -497,6 +519,7 @@ for the platform this file was generated on.
 - react-remove-scroll 2.7.2
 - react-remove-scroll-bar 2.3.8
 - react-style-singleton 2.2.3
+- readable-stream 2.3.8
 - readdirp 5.1.1
 - remeda 2.33.4
 - require-from-string 2.0.2
@@ -505,12 +528,13 @@ for the platform this file was generated on.
 - robots-parser 3.0.1
 - router 2.3.0
 - run-applescript 7.1.0
-- safe-buffer 5.2.1
+- safe-buffer 5.1.2, 5.2.1
 - safe-regex2 5.1.2
 - safer-buffer 2.1.2
 - scheduler 0.28.0
 - send 1.2.1
 - serve-static 2.2.1
+- setimmediate 1.0.5
 - shebang-command 2.0.0
 - shebang-regex 3.0.0
 - side-channel 1.1.1
@@ -523,6 +547,7 @@ for the platform this file was generated on.
 - statuses 2.0.2
 - std-env 3.10.0
 - string-width 7.2.0, 8.3.0
+- string_decoder 1.1.1
 - strip-ansi 6.0.1, 7.2.0
 - stubborn-fs 2.0.0
 - stubborn-utils 1.0.2
@@ -532,6 +557,7 @@ for the platform this file was generated on.
 - third-party-web 0.30.0
 - tldts-core 7.5.5
 - tldts-icann 7.5.5
+- tmp 0.2.7
 - toidentifier 1.0.1
 - ts-algebra 2.0.0
 - type-is 2.1.0
@@ -540,6 +566,7 @@ for the platform this file was generated on.
 - unpipe 1.0.0
 - use-callback-ref 1.3.3
 - use-sidecar 1.1.3
+- util-deprecate 1.0.2
 - valibot 1.4.2
 - vary 1.1.2
 - web-streams-polyfill 3.3.3

@@ -121,7 +121,7 @@ Only when you set them up, and only when you ask:
 - **Jira or an MCP tracker**: bug details and attachments, when you push tickets. Run summaries, when you notify.
 - **GitHub**: reading a PR, and posting the comment and check run with `--post` or the Action.
 
-Downloads happen at setup: `pnpm bootstrap` fetches packages and browser builds. The dashboard is built on Next.js. To be sure Next.js's own anonymous usage telemetry is off, set `NEXT_TELEMETRY_DISABLED=1` before `pnpm dashboard`.
+Downloads happen at setup: `pnpm bootstrap` fetches packages and browser builds. The second engine (Selenium) downloads the driver for your installed Chrome from Google the first time it starts; run `pnpm tripwire engines` once so that happens at setup. Its usage statistics are turned off. The dashboard is built on Next.js. To be sure Next.js's own anonymous usage telemetry is off, set `NEXT_TELEMETRY_DISABLED=1` before `pnpm dashboard`.
 
 When Tripwire starts your app for a PR build, it strips provider keys, GitHub tokens, test accounts and anything named like a key, secret, token or password from that app's environment.
 

@@ -359,6 +359,14 @@ does not spend budget on a dead target.
 
 ## Techniques and checklists
 
+**A second engine for a pass.** When the run gives you `verify.secondEngine`, replay
+one critical flow that passed with it before you call the flow passed. It drives
+Chrome with Selenium WebDriver, a different tool from your browser, starting
+signed out, so include the login steps and end with an expect step for what you
+saw. If both agree, the pass stands. If the second engine fails where yours
+passed, post it as `needs_review` with both screenshots: a pass only one engine
+sees is not a pass. Once per flow is enough. App mode, staging and preview only.
+
 **Blocker checklist (any one means BLOCKED):**
 - Home page or a main page returns 5xx, or 4xx that is not an auth redirect.
 - A main page is blank or shows only an error screen ("Something went wrong").

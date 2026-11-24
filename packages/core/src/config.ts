@@ -44,6 +44,8 @@ export interface TripwireConfig {
   mcp?: { servers?: Record<string, import("./mcp/client.ts").McpServerConfig> };
   /** REA for App mode Recon. Default on; false turns it off. */
   rea?: boolean;
+  /** Set false to turn off the second engine (Selenium WebDriver re-checks of bugs and passes). Default on. */
+  secondEngine?: boolean;
   /**
    * The bug challenge round: which bugs must survive a Skeptic's attack and a fresh reproduction
    * before they count as confirmed. "serious" (the default) is Critical and High; "all" is every

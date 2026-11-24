@@ -20,6 +20,8 @@ export { defineTool, executeTool, toDefinitions, type Tool, type ToolContext, ty
 export { BrowserSession, browserTools, locate, TargetSchema, hostResolverRules, browserEngines, installBrowsers, installHint, describeDialogs, ENGINES, type BrowserName, type DialogEntry } from "./tools/browser.ts";
 export { layoutCheck, type LayoutIssue, type LayoutResult } from "./tools/layout.ts";
 export { startEgressProxy, type EgressProxy, type EgressKind } from "./tools/egress.ts";
+export { secondEngineTools, replayWithSelenium, secondEngineStatus, ReplayStepSchema, SELENIUM_VERSION, type ReplayStep, type ReplayResult } from "./tools/second-engine.ts";
+export { engineTools, detectStack, toolchain, pickEngines, renderRestAssured, writeRestAssured, ApiCheckSchema, REST_ASSURED_VERSION, REST_ASSURED_POM, type EnginePick, type Stack, type ApiCheck } from "./engines.ts";
 export { netTools, apiRequest, crawlSite, lighthouseAudit } from "./tools/net.ts";
 export { boardTools } from "./tools/board.ts";
 

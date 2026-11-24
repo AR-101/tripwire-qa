@@ -349,6 +349,40 @@ async function main() {
     if (checks.some((c) => c.status === "fail")) process.exitCode = 1;
     return out(p.bool.json ? { ok: !checks.some((c) => c.status === "fail"), checks } : printChecks(checks));
   }
+  if (cmd === "engines") {
+    const p = parseArgs(argv.slice(1), { bool: ["json"] }, "engines");
+    const core = await import("@tripwire/core");
+    let cfg: import("@tripwire/core").TripwireConfig | undefined;
+    try { cfg = await core.loadConfig(core.findRoot()); } catch { /* no project here: report the machine only */ }
+    const [browsers, selenium] = await Promise.all([core.browserEngines(), core.secondEngineStatus()]);
+    const tools = core.toolchain();
+    const stack = core.detectStack(cfg?.repo);
+    const env = cfg?.targets.some((t) => t.env === "production") ? "production" as const : "staging" as const;
+    const seleniumOn = selenium.ok && cfg?.secondEngine !== false;
+    const ui = core.pickEngines({ check: "ui", stack, selenium: seleniumOn, env });
+    const api = core.pickEngines({ check: "api", stack, selenium: seleniumOn, tools });
+    const report = {
+      engines: {
+        playwright: { ready: browsers.chromium, detail: browsers.chromium ? `Chromium${core.ENGINES.filter((e) => e !== "chromium" && browsers[e]).map((e) => `, ${e}`).join("")}` : "Chromium is not installed: run pnpm bootstrap" },
+        selenium: { ready: selenium.ok, detail: selenium.ok ? selenium.detail : `not ready: ${selenium.detail}` },
+        restAssured: { ready: !!tools.java && tools.java >= 8 && tools.maven, detail: `version ${core.REST_ASSURED_VERSION} in generated tests. Java ${tools.java ?? "not found"}, Maven ${tools.maven ? "found" : "not found"}${tools.java && tools.maven ? "" : ": tests are written, not run here"}` },
+      },
+      project: { stack: stack.length ? stack : "no repository linked (repo in tripwire.config.ts)", secondEngine: cfg?.secondEngine === false ? "off in the config" : "on" },
+      picks: { browser: ui, api },
+    };
+    if (p.bool.json) return out(report);
+    const mark = (ok: boolean) => (ok ? "ready    " : "not ready");
+    return out([
+      `Playwright          ${mark(report.engines.playwright.ready)} ${report.engines.playwright.detail}`,
+      `Selenium WebDriver  ${mark(report.engines.selenium.ready)} ${report.engines.selenium.detail}`,
+      `REST Assured        ${mark(report.engines.restAssured.ready)} ${report.engines.restAssured.detail}`,
+      "",
+      `Browser checks: ${ui.primary}${ui.second ? `, re-checked by ${ui.second}` : ""}`,
+      ...ui.why.map((w) => `  ${w}`),
+      `API checks: ${api.primary}${api.handover ? `, handed over as ${api.handover} tests` : ""}`,
+      ...api.why.map((w) => `  ${w}`),
+    ].join("\n"));
+  }
   if (cmd === "init") {
     const p = parseArgs(argv.slice(1), { value: ["name", "target", "env"] }, "init");
     if (p.pos.length) throw new UsageError("tripwire init takes no folder: run it inside the project.");

@@ -40,6 +40,7 @@ export default {
 | `jira` | object | none | `{ project: "QA" }` |
 | `mcp` | `{ servers: { NAME: {...} } }` | none | see [Integrations](integrations.md) |
 | `rea` | boolean | `true` | `false` turns REA off for App mode Recon |
+| `secondEngine` | boolean | `true` | `false` turns off the Selenium re-checks of bugs and passes. See [Testing engines](engines.md) |
 | `challenge` | `"serious"`, `"all"` or `"off"` | `"serious"` | `"all"` puts every bug through the [challenge round](challenge.md) |
 | `crowd` | `{ users?, goals? }` | none | see below |
 | `repo` | string (a path) | none | `"../my-shop"` |

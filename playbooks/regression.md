@@ -62,6 +62,14 @@ improvise new tests.
 
 ## Techniques and checklists
 
+**A second engine for a pass.** When the run gives you `verify.secondEngine`, replay
+one critical flow that passed with it before you call the flow passed. It drives
+Chrome with Selenium WebDriver, a different tool from your browser, starting
+signed out, so include the login steps and end with an expect step for what you
+saw. If both agree, the pass stands. If the second engine fails where yours
+passed, post it as `needs_review` with both screenshots: a pass only one engine
+sees is not a pass. Once per flow is enough. App mode, staging and preview only.
+
 **Visual diff thresholds (after masking ignored regions):**
 | Changed pixels | Result |
 |---|---|

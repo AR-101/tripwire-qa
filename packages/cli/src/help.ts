@@ -14,6 +14,7 @@ Get going
   doctor                   checks Node, the browser, your config, targets and models, with a fix for each
   providers [check]        which AI providers have keys, and a quick check of each
   browsers [install]       which browser engines are installed
+  engines                  which testing engines are ready (Playwright, Selenium, REST Assured) and which one does what here
 
 Test (App mode: keys come from .env; Claude Code mode needs none)
   run                      the whole team: Lead, testers, Reviewer, report. Ctrl+C stops everything
@@ -192,6 +193,14 @@ tripwire.config.ts, whether each target answers, whether App mode's models can a
 checked for presence only; Ollama is asked which models it has) and the dashboard.
 Costs nothing. Exits 1 when something must be fixed first.`;
 
+const ENGINES = `tripwire engines [--json]
+Shows the testing engines and what each does for this project:
+  Playwright         drives the browser for every agent
+  Selenium WebDriver replays key results in a second, separate driver (starts Chrome once to check it works)
+  REST Assured       the Java form API checks are handed over in; run here only when Java and Maven are installed
+The choice is made in code from the project's files and what is installed, and each line says why.
+Turn the second engine off with secondEngine: false in tripwire.config.ts.`;
+
 const BROWSERS = `tripwire browsers                        which browser engines are installed (chromium, firefox, webkit)
 tripwire browsers install NAME... [--dry-run]   download engines with the pinned Playwright (you run this)`;
 
@@ -210,6 +219,6 @@ export const COMMAND_HELP: Record<string, string> = {
   run: RUN, start: RUN, init: INIT, runs: RUNS, report: REPORT, pack: PACK,
   jira: JIRA, tickets: TICKETS, mcp: MCP, notify: NOTIFY, board: BOARD, collect: COLLECT, guard: GUARD,
   a11y: TOOLS, layout: TOOLS, http: TOOLS, crawl: TOOLS, lighthouse: TOOLS, net: TOOLS,
-  doctor: DOCTOR, accounts: ACCOUNTS, cards: CARDS, crowd: CROWD, browsers: BROWSERS, providers: PROVIDERS, pr: `${PR_HELP}\n${EXIT_CODES}`,
+  doctor: DOCTOR, accounts: ACCOUNTS, cards: CARDS, crowd: CROWD, browsers: BROWSERS, engines: ENGINES, providers: PROVIDERS, pr: `${PR_HELP}\n${EXIT_CODES}`,
 };
 export const COMMANDS = Object.keys(COMMAND_HELP);

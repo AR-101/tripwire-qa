@@ -382,6 +382,25 @@ bug, so you do not share its blind spots.
 
 ## Techniques and checklists
 
+**A second engine.** When the run gives you `verify.secondEngine`, replay the steps
+of every Critical or High bug that shows in the browser before you confirm it. It
+drives Chrome with Selenium WebDriver, a different tool from the browser you
+normally use, in a fresh signed-out browser, so include the login steps and end
+with an expect step that states what you saw. Both engines agreeing is strong
+proof: say so in your review and cite the screenshot. If the second engine
+disagrees and your steps were right, the bug depends on the engine: mark it
+`needs_review` and say which engine showed what. It only runs on staging and
+preview targets, and App mode only: in Claude Code mode, repeat the steps a
+second time in a fresh browser instead.
+
+**Handing checks to the developers.** When the run gives you `verify.exportApiTests`
+and your notes say the project is Java (or the Lead asks for Java tests), write
+the API checks you ran as REST Assured tests: one check per behaviour, with the
+status and body text that should hold. Export only what you saw happen with
+`api.request`. Never put a password, token or cookie in a check: write
+`${ENV_NAME}` as the header value and it is read from the environment. The tool
+writes the files; it does not run them. Name the file in your finding.
+
 **Judging a challenge round.** When your assignment says you are the judge of a
 challenge, the finding has already been attacked by a Skeptic and (usually)
 answered by a Defender. Your procedure is the same, with three differences:
