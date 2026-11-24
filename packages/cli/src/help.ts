@@ -14,7 +14,7 @@ Get going
   doctor                   checks Node, the browser, your config, targets and models, with a fix for each
   providers [check]        which AI providers have keys, and a quick check of each
   browsers [install]       which browser engines are installed
-  engines                  which testing engines are ready (Playwright, Selenium, REST Assured) and which one does what here
+  engines [test]           which testing engines are ready (Playwright, Selenium, REST Assured); test runs exported API tests
 
 Test (App mode: keys come from .env; Claude Code mode needs none)
   run                      the whole team: Lead, testers, Reviewer, report. Ctrl+C stops everything
@@ -197,9 +197,15 @@ const ENGINES = `tripwire engines [--json]
 Shows the testing engines and what each does for this project:
   Playwright         drives the browser for every agent
   Selenium WebDriver replays key results in a second, separate driver (starts Chrome once to check it works)
-  REST Assured       the Java form API checks are handed over in; run here only when Java and Maven are installed
+  REST Assured       runs exported API checks as Java tests (runs one sample test to check Java and Maven work)
 The choice is made in code from the project's files and what is installed, and each line says why.
-Turn the second engine off with secondEngine: false in tripwire.config.ts.`;
+Turn the second engine off with secondEngine: false in tripwire.config.ts.
+
+tripwire engines test [runId] [--env NAME]... [--json]
+Runs the REST Assured tests a run exported (exports/rest-assured) against the first target in the config.
+Never on production. Only the variables you name with --env reach the tests. Exits 1 when a test fails
+or nothing could run. Java is found from TRIPWIRE_JAVA_HOME, JAVA_HOME, the PATH or the usual install
+folders; Maven from TRIPWIRE_MAVEN_HOME, MAVEN_HOME, the PATH or ~/.tripwire/tools.`;
 
 const BROWSERS = `tripwire browsers                        which browser engines are installed (chromium, firefox, webkit)
 tripwire browsers install NAME... [--dry-run]   download engines with the pinned Playwright (you run this)`;

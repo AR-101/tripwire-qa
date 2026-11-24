@@ -19,7 +19,7 @@ import { defineTool, type Tool, type ToolContext } from "./tools/registry.ts";
 import { browserTools, browserEngines, ENGINES, installHint, type BrowserName } from "./tools/browser.ts";
 import { netTools } from "./tools/net.ts";
 import { secondEngineTools } from "./tools/second-engine.ts";
-import { engineTools, detectStack, pickEngines } from "./engines.ts";
+import { engineTools, detectStack, pickEngines, toolchain, canRunJava } from "./engines.ts";
 import { boardTools } from "./tools/board.ts";
 import { reaTools, reaEnabled, closeRea } from "./tools/rea.ts";
 import { gitTools } from "./pr/git.ts";
@@ -290,8 +290,11 @@ export class Team {
     }
     if (tools.includes("verify.exportApiTests")) {
       const pick = pickEngines({ check: "api", stack: detectStack(this.opts.cfg.repo), selenium: false });
+      const runs = canRunJava(toolchain()) && !this.opts.cfg.targets.some((t) => t.env === "production");
       if (pick.handover) lines.push(`Handover: this project is Java, so write each API bug you confirm (and the checks that pass) as REST Assured tests with verify.exportApiTests, and name the file in the finding.`);
+      else if (runs && (type === "api" || type === "reviewer")) lines.push("Second engine for APIs: before you report a Critical or High API bug, export its check (failsToday: true) and one check that passes with verify.exportApiTests. It runs them with REST Assured, a separate HTTP engine, and says whether it saw the same as you. Once per bug is enough.");
       else lines.push("Handover: verify.exportApiTests writes API checks as REST Assured (Java) tests. Use it only when the Lead's notes ask for Java tests.");
+      if (pick.handover && runs) lines.push("The export also runs the tests once with REST Assured and says whether it saw the same as you. A result the two engines disagree on is needs_review.");
     }
     return lines.join("\n");
   }

@@ -27,12 +27,14 @@ test("engines: browser checks use Playwright, with Selenium as the second opinio
 });
 
 test("engines: API checks are handed over as REST Assured only for Java projects", () => {
-  const java = pickEngines({ check: "api", stack: ["java"], selenium: true, tools: { java: 17, maven: true } });
+  const java = pickEngines({ check: "api", stack: ["java"], selenium: true, tools: { java: 17, maven: true, javaHome: "/jdk", mvn: "/mvn" } });
   assert.equal(java.primary, "Tripwire HTTP client");
   assert.equal(java.handover, "REST Assured");
   assert.doesNotMatch(java.why.join(" "), /not run here/);
+  assert.equal(java.second, "REST Assured", "with Java and Maven here, exported checks are run too");
   const noMaven = pickEngines({ check: "api", stack: ["java"], selenium: true, tools: { java: 8, maven: false } });
   assert.match(noMaven.why.join(" "), /written but not run here/);
+  assert.equal(noMaven.second, undefined);
   assert.equal(pickEngines({ check: "api", stack: ["node"], selenium: true }).handover, undefined);
   // The same input always gives the same answer.
   assert.deepEqual(pickEngines({ check: "api", stack: ["java"], selenium: true }), pickEngines({ check: "api", stack: ["java"], selenium: true }));
@@ -55,6 +57,10 @@ test("engines: REST Assured tests are valid-looking Java, escape text and never 
   assert.match(src, /void anotherUserCannotReadMyBooking\(\)/);
   assert.match(src, /void anotherUserCannotReadMyBooking_\(\)/);
   assert.equal((src.match(/@Test/g) ?? []).length, 3);
+  // Redirects are not followed, and a check that needs a value from the environment is skipped without it.
+  assert.equal((src.match(/\.redirects\(\)\.follow\(false\)/g) ?? []).length, 3);
+  assert.match(src, /assumeTrue\(System\.getenv\("USER_B_COOKIE"\) != null, "Set USER_B_COOKIE to run this check"\);/);
+  assert.match(src, /import static org\.junit\.jupiter\.api\.Assumptions\.assumeTrue;/);
 });
 
 test("engines: the handover is a Maven project in the run folder", () => {

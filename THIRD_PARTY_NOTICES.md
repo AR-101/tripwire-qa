@@ -40,7 +40,7 @@ SIL Open Font License, Version 1.1. The licence text is in `packages/core/assets
 
 ## Referenced, not included
 
-- REST Assured (Apache-2.0, https://github.com/rest-assured/rest-assured). Tripwire writes test files that use it. Its code is not in this repository; Maven fetches it when you run those tests.
+- REST Assured (Apache-2.0, https://github.com/rest-assured/rest-assured). Tripwire writes test files that use it. Its code is not in this repository; Maven fetches it when those tests run. Apache Maven (Apache-2.0) and a Java kit are tools you install yourself; Tripwire only starts them.
 
 ## Design inspiration
 

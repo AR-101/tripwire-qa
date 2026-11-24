@@ -15,6 +15,30 @@ const VERSION = (() => {
   try { return String(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version); } catch { return "unknown"; }
 })();
 
+/** `tripwire engines test [runId]`: runs a run's exported REST Assured tests against the allowed target. */
+async function apiTests(core: typeof import("@tripwire/core"), p: ReturnType<typeof parseArgs>) {
+  const root = core.findRoot();
+  const cfg = await core.loadConfig(root);
+  const dir = runFolder(root, p.pos[1]);
+  const base = cfg.targets[0].url;
+  if (new core.Guard(cfg).url(base) === "production") throw new Error("Exported API tests never run against a production target: they can send writes. Point the config at staging or a preview.");
+  // Only the names you pass with --env reach the tests. Nothing else from your shell or .env does.
+  const env: Record<string, string> = {};
+  for (const n of p.list.env ?? []) { const v = process.env[n]; if (v === undefined) throw new UsageError(`--env ${n}: ${n} is not set in this shell.`); env[n] = v; }
+  say(`running the exported API tests for ${rel(root, dir)} against ${base}...`);
+  const r = await core.runRestAssured({ projectDir: join(dir, "exports", "rest-assured"), baseUri: base, env });
+  const failed = r.results.filter((x) => x.status === "failed").length;
+  if (!r.ran || failed) process.exitCode = 1;
+  if (p.bool.json) return out({ run: rel(root, dir), target: base, ...r });
+  if (!r.ran) return out(`not run: ${r.reason}`);
+  return out([
+    ...r.results.map((x) => `${pad(x.status, 8)} ${x.name}${x.message ? `\n         ${x.message}` : ""}`),
+    "",
+    `${r.results.filter((x) => x.status === "passed").length} passed, ${failed} failed, ${r.results.filter((x) => x.status === "skipped").length} skipped in ${r.seconds}s`,
+    ...(failed ? ["A check written for a bug describes the fixed behaviour, so it fails until the bug is fixed."] : []),
+  ].join("\n"));
+}
+
 /** A run folder from a path or a run id; the active run when none is given. */
 function runFolder(root: string, arg?: string) {
   if (!arg) return currentRun(root);
@@ -350,12 +374,14 @@ async function main() {
     return out(p.bool.json ? { ok: !checks.some((c) => c.status === "fail"), checks } : printChecks(checks));
   }
   if (cmd === "engines") {
-    const p = parseArgs(argv.slice(1), { bool: ["json"] }, "engines");
+    const p = parseArgs(argv.slice(1), { bool: ["json"], list: ["env"] }, "engines");
     const core = await import("@tripwire/core");
+    if (p.pos[0] === "test") return apiTests(core, p);
+    if (p.pos.length) throw new UsageError(`tripwire engines ${p.pos[0]}: the only subcommand is "test".`);
     let cfg: import("@tripwire/core").TripwireConfig | undefined;
     try { cfg = await core.loadConfig(core.findRoot()); } catch { /* no project here: report the machine only */ }
-    const [browsers, selenium] = await Promise.all([core.browserEngines(), core.secondEngineStatus()]);
     const tools = core.toolchain();
+    const [browsers, selenium, restAssured] = await Promise.all([core.browserEngines(), core.secondEngineStatus(), core.restAssuredStatus(tools)]);
     const stack = core.detectStack(cfg?.repo);
     const env = cfg?.targets.some((t) => t.env === "production") ? "production" as const : "staging" as const;
     const seleniumOn = selenium.ok && cfg?.secondEngine !== false;
@@ -365,7 +391,7 @@ async function main() {
       engines: {
         playwright: { ready: browsers.chromium, detail: browsers.chromium ? `Chromium${core.ENGINES.filter((e) => e !== "chromium" && browsers[e]).map((e) => `, ${e}`).join("")}` : "Chromium is not installed: run pnpm bootstrap" },
         selenium: { ready: selenium.ok, detail: selenium.ok ? selenium.detail : `not ready: ${selenium.detail}` },
-        restAssured: { ready: !!tools.java && tools.java >= 8 && tools.maven, detail: `version ${core.REST_ASSURED_VERSION} in generated tests. Java ${tools.java ?? "not found"}, Maven ${tools.maven ? "found" : "not found"}${tools.java && tools.maven ? "" : ": tests are written, not run here"}` },
+        restAssured: { ready: restAssured.ok, detail: restAssured.ok ? restAssured.detail : `not ready: ${restAssured.detail}` },
       },
       project: { stack: stack.length ? stack : "no repository linked (repo in tripwire.config.ts)", secondEngine: cfg?.secondEngine === false ? "off in the config" : "on" },
       picks: { browser: ui, api },
@@ -379,7 +405,7 @@ async function main() {
       "",
       `Browser checks: ${ui.primary}${ui.second ? `, re-checked by ${ui.second}` : ""}`,
       ...ui.why.map((w) => `  ${w}`),
-      `API checks: ${api.primary}${api.handover ? `, handed over as ${api.handover} tests` : ""}`,
+      `API checks: ${api.primary}${api.second ? `, re-checked by ${api.second}` : ""}${api.handover ? `, handed over as ${api.handover} tests` : ""}`,
       ...api.why.map((w) => `  ${w}`),
     ].join("\n"));
   }

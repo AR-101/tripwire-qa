@@ -90,8 +90,13 @@ and your notes say the project is Java (or the Lead asks for Java tests), write
 the API checks you ran as REST Assured tests: one check per behaviour, with the
 status and body text that should hold. Export only what you saw happen with
 `api.request`. Never put a password, token or cookie in a check: write
-`${ENV_NAME}` as the header value and it is read from the environment. The tool
-writes the files; it does not run them. Name the file in your finding.
+`${ENV_NAME}` as the header value and it is read from the environment. For a
+bug, write the check as it should behave once fixed and set `failsToday: true`.
+When Java and Maven are on the computer the tool also runs the tests once and
+tells you whether REST Assured saw the same as you did. If it disagrees, run
+that request again with `api.request`; if the two still differ, the result is
+`needs_review`, not confirmed and not a pass. Name the file in your finding and
+say whether both engines agreed.
 
 **Expected status codes.**
 

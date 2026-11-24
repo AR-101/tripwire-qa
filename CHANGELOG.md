@@ -17,6 +17,14 @@ All notable changes to Tripwire QA are recorded here. The format follows
   engine does which job, with the reason. `tripwire engines` shows it.
 - REST Assured handover: for Java projects the API and Reviewer agents write the API checks
   they ran as runnable REST Assured tests, in a small Maven project in the run folder.
+- REST Assured as a second opinion on API results: when a Java kit and Maven are on the
+  computer, exported checks are run once and compared with what Tripwire's client saw. A
+  result the two disagree on goes to `needs_review`. Never on production, target only,
+  redirects not followed, and no keys or shell variables reach the Java process.
+- `tripwire engines test [runId] --env NAME` runs a run's exported tests yourself.
+  `tripwire engines` now runs one sample Java test to prove REST Assured works.
+- Java and Maven are found without changing the PATH: `TRIPWIRE_JAVA_HOME`,
+  `TRIPWIRE_MAVEN_HOME`, the usual install folders and `~/.tripwire/tools`.
 - `secondEngine: false` in the config turns the Selenium re-checks off.
 
 ### Changed
