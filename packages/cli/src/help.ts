@@ -24,6 +24,7 @@ Test (App mode: keys come from .env; Claude Code mode needs none)
 Results
   runs                     every run with its verdict and bug counts
   report [runId]           bug files, clips, report.html and report.pdf
+  journeys [runId]         replay saved journeys by code, with no model: did a flow break, is a bug still there
   pack [runId]             developer handoff zip
 
 Tickets and chat
@@ -213,6 +214,18 @@ Asks npm and Maven Central for the newest release of each engine Tripwire pins (
 REST Assured, JUnit, Surefire, Vitest) and says what to do: up to date, wait, or update. A release
 younger than 14 days (--min-age) is "wait". Only package names are sent. Nothing is installed or changed.`;
 
+const JOURNEYS = `tripwire journeys [runId] [--all] [--repair] [--json]
+Replays the journeys a run saved (exports/journeys) in the browser, by code alone: no model, no spend.
+A journey is saved when an agent names it and both browser engines agree on it.
+  still works           a saved flow passed again
+  broke                 a saved flow failed: something it guards changed
+  bug still there       a journey that reproduces a bug still passes
+  bug no longer shows   that journey fails now: check the fix
+--all      every run's journeys, the newest copy of each
+--repair   when an element was found another way (recorded when the journey was saved), save that way.
+           Only how an element is found can change. What a journey expects is never changed.
+Never on production. Exits 1 when a flow broke or a bug is still there.`;
+
 const BROWSERS = `tripwire browsers                        which browser engines are installed (chromium, firefox, webkit)
 tripwire browsers install NAME... [--dry-run]   download engines with the pinned Playwright (you run this)`;
 
@@ -231,6 +244,6 @@ export const COMMAND_HELP: Record<string, string> = {
   run: RUN, start: RUN, init: INIT, runs: RUNS, report: REPORT, pack: PACK,
   jira: JIRA, tickets: TICKETS, mcp: MCP, notify: NOTIFY, board: BOARD, collect: COLLECT, guard: GUARD,
   a11y: TOOLS, layout: TOOLS, http: TOOLS, crawl: TOOLS, lighthouse: TOOLS, net: TOOLS,
-  doctor: DOCTOR, accounts: ACCOUNTS, cards: CARDS, crowd: CROWD, browsers: BROWSERS, engines: ENGINES, providers: PROVIDERS, pr: `${PR_HELP}\n${EXIT_CODES}`,
+  doctor: DOCTOR, accounts: ACCOUNTS, cards: CARDS, crowd: CROWD, browsers: BROWSERS, engines: ENGINES, journeys: JOURNEYS, providers: PROVIDERS, pr: `${PR_HELP}\n${EXIT_CODES}`,
 };
 export const COMMANDS = Object.keys(COMMAND_HELP);

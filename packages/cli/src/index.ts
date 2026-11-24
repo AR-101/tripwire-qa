@@ -380,6 +380,44 @@ async function main() {
     if (checks.some((c) => c.status === "fail")) process.exitCode = 1;
     return out(p.bool.json ? { ok: !checks.some((c) => c.status === "fail"), checks } : printChecks(checks));
   }
+  if (cmd === "journeys") {
+    const p = parseArgs(argv.slice(1), { bool: ["json", "all", "repair"] }, "journeys");
+    const core = await import("@tripwire/core");
+    const root = core.findRoot();
+    const cfg = await core.loadConfig(root);
+    const base = cfg.targets[0].url;
+    const runsDir = join(root, "tripwire-runs");
+    const dirs = p.bool.all
+      ? (existsSync(runsDir) ? readdirSync(runsDir).sort().map((d) => join(runsDir, d)).filter((d) => existsSync(join(d, "exports", "journeys"))) : [])
+      : [runFolder(root, p.pos[0])];
+    // The same journey saved by several runs is replayed once, from the newest run.
+    const byName = new Map<string, { dir: string; file: string; journey: import("@tripwire/core").Journey }>();
+    for (const dir of dirs) for (const j of core.listJourneys(dir)) byName.set(j.journey.name, { dir, ...j });
+    if (!byName.size) { process.exitCode = 1; return out(p.bool.json ? { journeys: [] } : "No saved journeys here. Agents save one when both browser engines agree on a named journey."); }
+    const guard = new core.Guard(cfg), rate = new core.RateLimiter(), kill = new core.KillSwitch(), vault = core.Vault.fromConfig(cfg);
+    process.once("SIGINT", () => { void kill.kill("stopped by user"); });
+    const results = [];
+    for (const { dir, journey } of byName.values()) {
+      say(`replaying "${journey.name}"...`);
+      const r = await core.replayJourney({ journey, baseUri: base, guard, rate, kill, vault, runDir: dir });
+      let repaired = false;
+      if (r.repairs.length && p.bool.repair) { core.saveJourney(dir, base, core.repairJourney(journey, r.repairs), vault); repaired = true; }
+      results.push({ ...r, run: rel(root, dir), repaired });
+    }
+    if (results.some((r) => !r.good)) process.exitCode = 1;
+    if (p.bool.json) return out({ target: base, journeys: results });
+    const way = (t: object) => Object.entries(t).filter(([k]) => k !== "exact").map(([k, v]) => `${k} ${JSON.stringify(v)}`).join(" ");
+    return out([
+      ...results.flatMap((r) => [
+        `${pad(r.outcome, 20)} ${r.name}  (${(r.ms / 1000).toFixed(1)}s)`,
+        ...(r.passed ? [] : [`${" ".repeat(21)}step ${r.steps.at(-1)?.n}: ${r.steps.at(-1)?.detail}`]),
+        ...r.repairs.map((x) => `${" ".repeat(21)}step ${x.step} was found another way: ${way(x.to)} instead of ${way(x.from)}${r.repaired ? " (saved)" : ""}`),
+      ]),
+      "",
+      `${results.filter((r) => r.good).length} good, ${results.filter((r) => !r.good).length} need a look. No model was used.`,
+      ...(results.some((r) => r.repairs.length && !r.repaired) ? ["Run again with --repair to save the new way of finding those elements. What a journey expects is never changed."] : []),
+    ].join("\n"));
+  }
   if (cmd === "engines") {
     const p = parseArgs(argv.slice(1), { bool: ["json"], list: ["env"], value: ["min-age"] }, "engines");
     const core = await import("@tripwire/core");

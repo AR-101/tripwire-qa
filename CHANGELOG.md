@@ -31,6 +31,11 @@ All notable changes to Tripwire QA are recorded here. The format follows
 - `tripwire engines updates` asks npm and Maven Central for newer releases of every pinned
   engine and says up to date, wait (younger than 14 days) or update. It changes nothing.
 - A Dependabot config opens weekly update pull requests with the same 14-day wait.
+- Saved journeys: a named journey both browser engines agree on is saved as data and as a
+  Playwright test. `tripwire journeys [runId] [--all]` replays them by code with no model and
+  says still works, broke, bug still there or bug no longer shows. Passwords stay out of the files.
+- Locator-only repair: a replay that cannot find an element tries other ways recorded when the
+  journey was saved, and `--repair` saves the one that worked. Expectations are never changed.
 - `secondEngine: false` in the config turns the Selenium re-checks off.
 
 ### Changed

@@ -87,6 +87,13 @@ saw. If both agree, the pass stands. If the second engine fails where yours
 passed, post it as `needs_review` with both screenshots: a pass only one engine
 sees is not a pass. Once per flow is enough. App mode, staging and preview only.
 
+
+**Saving the journey.** Give `verify.secondEngine` a `name` ("Sign in and reach
+the account page"). When both engines agree, the journey is saved and written
+as a Playwright test, so it can be replayed later by code with no model. Type
+passwords as `{{account.role.password}}`, never as the value. Name the test
+file in your output.
+
 **Carry-over ledger.** Keep one row per step. Columns: step, page, item
 name, date, time, quantity, unit price, subtotal, discount, tax, fees,
 total, currency, customer name, email. Fill only what the page shows. At the

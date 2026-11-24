@@ -70,6 +70,13 @@ saw. If both agree, the pass stands. If the second engine fails where yours
 passed, post it as `needs_review` with both screenshots: a pass only one engine
 sees is not a pass. Once per flow is enough. App mode, staging and preview only.
 
+
+**Saving the journey.** Give `verify.secondEngine` a `name` ("Sign in and reach
+the account page"). When both engines agree, the journey is saved and written
+as a Playwright test, so it can be replayed later by code with no model. Type
+passwords as `{{account.role.password}}`, never as the value. Name the test
+file in your output.
+
 **Visual diff thresholds (after masking ignored regions):**
 | Changed pixels | Result |
 |---|---|

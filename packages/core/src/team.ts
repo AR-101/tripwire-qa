@@ -285,8 +285,8 @@ export class Team {
     const lines: string[] = [];
     if (tools.includes(SECOND) && this.secondEngineOn) {
       lines.push(type === "reviewer"
-        ? "Second engine: before you confirm a Critical or High bug that shows in the browser, replay its steps with verify.secondEngine (Selenium WebDriver, a separate driver). Say in your review whether both engines agree. If they disagree and your steps were right, the bug depends on the engine: mark it needs_review."
-        : "Second engine: when a critical flow passes, replay that one flow with verify.secondEngine (Selenium WebDriver, a separate driver) before you call it passed. A pass that only one engine sees is needs_review, not a pass. Once per flow is enough.");
+        ? "Second engine: before you confirm a Critical or High bug that shows in the browser, replay its steps with verify.secondEngine (Selenium WebDriver, a separate driver). Say in your review whether both engines agree. If they disagree and your steps were right, the bug depends on the engine: mark it needs_review. Give the journey a name and kind: \"bug\" so it is saved for replay."
+        : "Second engine: when a critical flow passes, replay that one flow with verify.secondEngine (Selenium WebDriver, a separate driver) before you call it passed. A pass that only one engine sees is needs_review, not a pass. Once per flow is enough. Give the journey a name so it is saved: saved journeys are replayed later by code, with no model.");
     }
     if (tools.includes("verify.exportApiTests")) {
       const pick = pickEngines({ check: "api", stack: detectStack(this.opts.cfg.repo), selenium: false });

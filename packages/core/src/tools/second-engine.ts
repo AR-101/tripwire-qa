@@ -22,10 +22,11 @@ export const ReplayStepSchema = z.object({
   target: TargetSchema.optional().describe("click, fill, select: the element"),
   value: z.string().optional().describe("fill: the text to type. select: the option's visible text. press: Enter, Tab or Escape"),
   text: z.string().optional().describe("expectText, expectNoText: text that must (or must not) be on the page"),
+  alts: z.array(TargetSchema).max(6).optional().describe("leave out: other ways to find the same element, recorded by Tripwire when a journey is saved"),
 });
 export type ReplayStep = z.infer<typeof ReplayStepSchema>;
 
-export interface ReplayStepResult { n: number; do: string; ok: boolean; detail: string }
+export interface ReplayStepResult { n: number; do: string; ok: boolean; detail: string; /** Other ways that find the same element, recorded for later repairs. */ alts?: Target[] }
 export interface ReplayResult {
   engine: string;
   /** Every step ran and every expectation held. */
@@ -65,6 +66,28 @@ else if (t.text) els = Array.from(document.querySelectorAll("body *")).filter((e
 else if (t.css) els = Array.from(document.querySelectorAll(t.css));
 els = els.filter(vis);
 return els[t.nth || 0] || null;
+`;
+
+/**
+ * Other ways to find an element that was just found: each one is kept only if it finds that same
+ * element and nothing else first. Used later to repair a saved journey when the page changes.
+ */
+const ALTS = `
+const el = arguments[0];
+const find = function () { ${FIND} };
+const norm = (s) => (s || "").replace(/\\s+/g, " ").trim();
+const out = [];
+const tid = el.getAttribute("data-testid"); if (tid) out.push({ testId: tid });
+if (el.id && /^[A-Za-z][\\w-]*$/.test(el.id)) out.push({ css: "#" + el.id });
+const lab = norm(el.getAttribute("aria-label") || (el.labels ? Array.from(el.labels).map((l) => l.textContent).join(" ") : ""));
+if (lab && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) out.push({ label: lab, exact: true });
+const ph = el.getAttribute("placeholder"); if (ph) out.push({ placeholder: ph, exact: true });
+const nm = el.getAttribute("name"); if (nm && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(el.tagName)) out.push({ css: el.tagName.toLowerCase() + '[name="' + nm + '"]' });
+const txt = norm(el.textContent);
+const role = el.getAttribute("role") || (el.tagName === "A" ? "link" : el.tagName === "BUTTON" ? "button" : "");
+if (role && txt && txt.length <= 60) out.push({ role: role, name: txt, exact: true });
+if (txt && txt.length <= 60 && !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) out.push({ text: txt, exact: true });
+return out.filter((t) => find(t) === el);
 `;
 
 const describe = (t: Target) => t.role ? `${t.role}${t.name ? ` "${t.name}"` : ""}` : t.label ? `field "${t.label}"` : t.text ? `"${t.text}"` : t.placeholder ? `placeholder "${t.placeholder}"` : t.testId ? `test id ${t.testId}` : t.css ?? "element";
@@ -119,10 +142,13 @@ export async function replayWithSelenium(o: ReplayOptions): Promise<ReplayResult
       await driver.get(abs);
       url = await driver.getCurrentUrl();
     };
+    let alts: Target[] | undefined;
     const find = async (t: Target | undefined) => {
       if (!t) throw new Error("this step needs a target");
       const el = await driver.wait(async () => (await driver.executeScript(FIND, t)) as import("selenium-webdriver").WebElement | null, WAIT).catch(() => null);
       if (!el) throw new Error(`could not find ${describe(t)}`);
+      const same = JSON.stringify(t);
+      alts = ((await driver.executeScript(ALTS, el).catch(() => [])) as Target[]).filter((a) => JSON.stringify(a) !== same).slice(0, 6);
       return el;
     };
     const bodyText = async () => String(await driver.executeScript("return document.body ? document.body.innerText : ''"));
@@ -131,6 +157,7 @@ export async function replayWithSelenium(o: ReplayOptions): Promise<ReplayResult
     for (const s of o.steps) {
       n++;
       o.kill.check();
+      alts = undefined;
       try {
         let detail = "";
         if (s.do === "goto") { if (!s.url) throw new Error("goto needs a url"); await go(s.url); detail = `at ${url}`; }
@@ -161,7 +188,7 @@ export async function replayWithSelenium(o: ReplayOptions): Promise<ReplayResult
         // A click or key press may have moved the page: the new address has to be allowed too.
         url = await driver.getCurrentUrl();
         if (/^https?:/i.test(url)) o.guard.url(url);
-        results.push({ n, do: s.do, ok: true, detail });
+        results.push({ n, do: s.do, ok: true, detail, ...((alts as Target[] | undefined)?.length ? { alts } : {}) });
       } catch (e) {
         results.push({ n, do: s.do, ok: false, detail: (e as Error).message.split("\n")[0] });
         break;
@@ -210,12 +237,24 @@ export const secondEngineTools = [
       url: z.string().describe("where the journey starts (an allowed URL)"),
       steps: z.array(ReplayStepSchema).min(1).max(25).describe("the journey, ending in at least one expect step that states what you saw in the main browser"),
       viewport: z.string().default("1440x900"),
+      name: z.string().max(80).optional().describe("a short name for this journey, e.g. 'Sign in and reach the account page'. When both engines agree it is saved under this name, so it can be replayed later without a model"),
+      kind: z.enum(["flow", "bug"]).default("flow").describe("flow: a path that works and should keep working. bug: the journey reproduces a bug, and its expect steps state the wrong behaviour you saw"),
     }),
     run: async (i, ctx) => {
       const r = await replayWithSelenium({ startUrl: i.url, steps: i.steps, viewport: i.viewport, guard: ctx.guard, kill: ctx.kill, rate: ctx.rate, runDir: ctx.runDir, agentId: ctx.agentId });
       const failed = r.steps.find((s) => !s.ok);
+      // Only a journey both engines agree on is worth keeping.
+      let saved: { journey: string; test: string } | undefined;
+      if (r.passed && i.name) {
+        const { saveJourney } = await import("../journeys.ts");
+        const base = ctx.cfg.targets.find((t) => new URL(t.url).origin === new URL(i.url, ctx.cfg.targets[0].url).origin)?.url ?? ctx.cfg.targets[0].url;
+        const at = new URL(i.url, base);
+        saved = saveJourney(ctx.runDir, base, { name: i.name, kind: i.kind, start: `${at.pathname}${at.search}`, viewport: i.viewport, savedBy: ctx.agentId, savedAt: new Date().toISOString(), steps: i.steps.map((s, k) => ({ ...s, ...(r.steps[k]?.alts ? { alts: r.steps[k].alts } : {}) })) }, ctx.vault);
+      }
       return {
         ...r,
+        steps: r.steps.map(({ alts: _alts, ...s }) => s),
+        ...(saved ? { saved, savedNote: "Saved for replay without a model. Name the test file in your finding." } : {}),
         verdict: r.passed
           ? "Both engines agree: every step and expectation held in the second engine too. Say so in the finding or the review, and attach the screenshot."
           : `The second engine disagrees at step ${failed?.n ?? r.steps.length + 1} (${failed?.detail ?? "it did not finish"}). Look at the screenshot. If your steps were right, the result depends on the engine: report it as needs_review, not as confirmed.`,

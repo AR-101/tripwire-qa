@@ -157,6 +157,17 @@ export class Vault {
     return value;
   }
 
+  /** The opposite of fill: a typed password becomes its {{account.role.password}} placeholder again, so it can be saved and filled later. */
+  unfill(text: string): string {
+    let out = text;
+    for (const a of this.accounts) {
+      if (!a.password) continue;
+      const ph = `{{account.${a.role}.password}}`;
+      if (out === a.password) out = ph; else if (a.password.length >= 3) out = out.split(a.password).join(ph);
+    }
+    return out;
+  }
+
   /** Removes every secret value from text before it reaches a model, a log or a report. */
   redact(text: string): string {
     let out = text;

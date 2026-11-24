@@ -92,6 +92,13 @@ disagrees and your steps were right, the bug depends on the engine: mark it
 preview targets, and App mode only: in Claude Code mode, repeat the steps a
 second time in a fresh browser instead.
 
+**Saving the journey.** Give `verify.secondEngine` a `name` and `kind: "bug"`
+when you replay a bug. When both engines agree, the journey is saved and
+written as a Playwright test that reproduces the bug, so the developer can run
+it and the team can check later, by code alone, whether the bug is still
+there. Type passwords as `{{account.role.password}}`, never as the value. Name
+the test file in your review.
+
 **Handing checks to the developers.** When the run gives you `verify.exportApiTests`
 and your notes name a handover format (or the Lead asks for test files), write
 the API checks you ran as test files (REST Assured for Java projects, Vitest for

@@ -27,6 +27,56 @@ Agents get a tool called `verify.secondEngine`. It takes a short journey (go her
 
 A replay of a six-step journey takes about two seconds.
 
+## Saved journeys: re-test without a model
+
+A journey both engines agree on is worth keeping. When an agent gives its second-engine check a name, Tripwire saves it in the run folder twice:
+
+```
+tripwire-runs/<run>/exports/
+  journeys/sign-in-and-reach-the-account-page.json    the journey as data
+  playwright/sign-in-and-reach-the-account-page.spec.mjs   the same journey as a Playwright test
+  playwright/package.json, playwright.config.mjs
+```
+
+- **The Playwright test** is for your developers: `npm install && npx playwright install chromium && npm test`. It is ordinary Playwright with no Tripwire in it.
+- **The data file** is for Tripwire: it replays the journey in the browser by code alone.
+
+```bash
+pnpm tripwire journeys <runId>      # one run's journeys
+pnpm tripwire journeys --all        # every saved journey, the newest copy of each
+```
+
+```
+still works          Sign in and reach the account page  (1.9s)
+broke                Book a court and pay  (8.2s)
+                     step 6: "Booking confirmed" is not on the page
+bug still there      A wrong password still opens the account address  (2.1s)
+```
+
+No model is used, so it costs nothing and gives the same answer every time. There are two kinds of journey:
+
+| Kind | Saved by | A replay that passes means | A replay that fails means |
+|---|---|---|---|
+| Flow | Smoke, Regression, End to end | still works | broke |
+| Bug | Reviewer | the bug is still there | the bug no longer shows: check the fix |
+
+Passwords are never written to these files. The data file keeps `{{account.user.password}}` and Tripwire fills it from your test accounts at replay time; the Playwright test reads `TRIPWIRE_ACCOUNT_USER_PASSWORD` from the environment and is skipped without it.
+
+### Repairs change how an element is found, never what is expected
+
+Pages get redesigned: a button is renamed, a label changes. When a journey is saved, Tripwire also records a few other ways to find each element it used (its id, its test id, its label, its text), keeping only the ones that find that exact element.
+
+On a replay, if the recorded way no longer finds the element, Tripwire tries the others. If exactly one element matches, the journey carries on and the report says so:
+
+```
+still works          Sign in and reach the account page  (6.3s)
+                     step 3 was found another way: css "#go" instead of role "button" name "Sign in"
+```
+
+`pnpm tripwire journeys --repair` saves that new way into the journey and its Playwright test.
+
+That is all a repair can do. It cannot change the text a journey expects, the address it expects, what is typed, or the order of steps: the code that applies repairs only accepts a way of finding an element that was recorded when the journey was saved. A check that edits its own expectations to pass would make a broken app look healthy, so a failed expectation is always reported as `broke`.
+
 ## The same safety rules
 
 - Every address the second engine opens is checked against your allowlist first, and all of its traffic leaves through Tripwire's network guard, the same as the main browser.
@@ -138,6 +188,8 @@ Maven Surefire      3.5.5     3.6.1     32 days ago   update: 3.6.1 is ready to 
 ## Limits
 
 - **Claude Code mode has no second engine yet.** Its sub-agents drive one shared Playwright browser. They repeat the steps a second time there instead.
+- **Saved journeys cover what the journey steps can say:** go to, click, type, choose, press a key, and expect text or an address. Hovering, file uploads and drag and drop are not saved.
+- **Journeys are saved in App mode only**, because saving needs the second engine.
 - **The second engine uses Chrome only.** Firefox and WebKit are covered by Playwright through the Cross browser agent.
 - **Selenium finds elements with its own small finder**, written separately from Playwright's. It covers roles, labels, text, placeholders, test ids and CSS. An unusual custom control it cannot find shows up as a disagreement, which a person then looks at.
 - **Vitest is a weaker second opinion than REST Assured.** Its tests use the same built-in `fetch` as Tripwire's own client. A run proves the handed-over tests work and the result repeats; it is not a separate network stack agreeing.
