@@ -7,7 +7,7 @@ Tripwire uses four open-source testing engines. Code picks which one does which 
 | [Playwright](https://playwright.dev/) | Drives the browser for every agent. Records video and traces. | Always |
 | [Selenium WebDriver](https://www.selenium.dev/) | Replays key results in a second, separate browser driver. | App mode, staging and preview targets, when Chrome can start |
 | [REST Assured](https://rest-assured.io/) | Runs API checks a second time as Java tests, and is the form they are handed to developers in. | When Java and Maven are on the computer; always written for Java projects |
-| [Vitest](https://vitest.dev/) | The form API checks are handed to developers in when the project is JavaScript or TypeScript. | When your project has a `package.json` and is not Java |
+| [Vitest](https://vitest.dev/) | Runs API checks a second time as JavaScript tests, and is the form they are handed to developers in. | When your project is not Java |
 
 See what is ready on your computer and what was picked for this project:
 
@@ -85,7 +85,7 @@ Run a finished run's tests yourself, with the values they need passed by name:
 pnpm tripwire engines test <runId> --env USER_B_COOKIE
 ```
 
-It exits 1 when a test fails or nothing could run.
+It runs whichever exports the run has, Vitest and REST Assured. It exits 1 when a test fails or nothing could run.
 
 ### Finding Java and Maven
 
@@ -112,7 +112,7 @@ Run it with `npm install && npm test`. The rules are the same as the Java form: 
 
 An agent can ask for either form with `format: "vitest"` or `format: "rest-assured"`. Without it, Java projects get REST Assured and everything else gets Vitest.
 
-Tripwire writes the Vitest files. It does not run them yet: Vitest is not one of Tripwire's own packages.
+Tripwire also runs the file once with its own pinned Vitest, straight after writing it, and compares the result with what the agent said it saw, the same way as REST Assured below. It takes about a second. The same safety rules hold: first target only, never production, no keys or shell variables in the test process, and Stop ends it.
 
 ## Keeping the engines current
 
@@ -140,7 +140,7 @@ Maven Surefire      3.5.5     3.6.1     32 days ago   update: 3.6.1 is ready to 
 - **Claude Code mode has no second engine yet.** Its sub-agents drive one shared Playwright browser. They repeat the steps a second time there instead.
 - **The second engine uses Chrome only.** Firefox and WebKit are covered by Playwright through the Cross browser agent.
 - **Selenium finds elements with its own small finder**, written separately from Playwright's. It covers roles, labels, text, placeholders, test ids and CSS. An unusual custom control it cannot find shows up as a disagreement, which a person then looks at.
-- **Vitest tests are written, not run by Tripwire.** They use the same built-in `fetch` as Tripwire's own client, so even when run they check the test files; they are not an independent second engine the way REST Assured is.
+- **Vitest is a weaker second opinion than REST Assured.** Its tests use the same built-in `fetch` as Tripwire's own client. A run proves the handed-over tests work and the result repeats; it is not a separate network stack agreeing.
 - **Without Java and Maven the tests are written, not run.** `pnpm tripwire engines` says which one is missing.
 - **REST Assured checks status codes and body text.** It does not compare full response bodies or timings.
 - **Checks that need a sign-in are skipped inside a run**, because secrets are kept away from the Java process. Run them yourself with `tripwire engines test --env NAME`.

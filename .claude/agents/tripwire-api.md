@@ -394,9 +394,9 @@ status and body text that should hold. Export only what you saw happen with
 `api.request`. Never put a password, token or cookie in a check: write
 `${ENV_NAME}` as the header value and it is read from the environment. For a
 bug, write the check as it should behave once fixed and set `failsToday: true`.
-When the tests are REST Assured and Java and Maven are on the computer, the
-tool also runs them once and
-tells you whether REST Assured saw the same as you did. If it disagrees, run
+The tool also runs the tests once when it can (Vitest always; REST Assured
+when Java and Maven are on the computer) and tells you whether that run saw
+the same as you did. If it disagrees, run
 that request again with `api.request`; if the two still differ, the result is
 `needs_review`, not confirmed and not a pass. Name the file in your finding and
 say whether both engines agreed.

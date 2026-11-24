@@ -294,6 +294,7 @@ export class Team {
       if (pick.handover) lines.push(`Handover: this project is ${pick.handover === "Vitest" ? "Node" : "Java"}, so write each API bug you confirm (and the checks that pass) as ${pick.handover} tests with verify.exportApiTests, and name the file in the finding.`);
       else if (runs && (type === "api" || type === "reviewer")) lines.push("Second engine for APIs: before you report a Critical or High API bug, export its check (failsToday: true) and one check that passes with verify.exportApiTests and format: \"rest-assured\". It runs them with REST Assured, a separate HTTP engine, and says whether it saw the same as you. Once per bug is enough.");
       else lines.push("Handover: verify.exportApiTests writes API checks as runnable Vitest or REST Assured tests. Use it only when the Lead's notes ask for test files.");
+      if (pick.handover === "Vitest" && !this.opts.cfg.targets.some((t) => t.env === "production")) lines.push("The export also runs the tests once with Vitest and says whether that run saw the same as you. A result the two disagree on is needs_review.");
       if (pick.handover === "REST Assured" && runs) lines.push("The export also runs the tests once with REST Assured and says whether it saw the same as you. A result the two engines disagree on is needs_review.");
     }
     return lines.join("\n");

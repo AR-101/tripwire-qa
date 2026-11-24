@@ -25,8 +25,9 @@ All notable changes to Tripwire QA are recorded here. The format follows
   `tripwire engines` now runs one sample Java test to prove REST Assured works.
 - Java and Maven are found without changing the PATH: `TRIPWIRE_JAVA_HOME`,
   `TRIPWIRE_MAVEN_HOME`, the usual install folders and `~/.tripwire/tools`.
-- Vitest handover: Node projects get their API checks as Vitest tests in a small npm project
-  in the run folder. `format` on the export picks Vitest or REST Assured by hand.
+- Vitest handover: projects that are not Java get their API checks as Vitest tests in a small
+  npm project in the run folder, and Tripwire runs them once with its own pinned Vitest and
+  compares the result. `format` on the export picks Vitest or REST Assured by hand.
 - `tripwire engines updates` asks npm and Maven Central for newer releases of every pinned
   engine and says up to date, wait (younger than 14 days) or update. It changes nothing.
 - A Dependabot config opens weekly update pull requests with the same 14-day wait.

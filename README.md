@@ -32,7 +32,7 @@ Tripwire QA runs on your computer. You point it at a web app you are allowed to 
 - **[Tester cards](docs/tester-cards.md).** Several testers share one scope, and each is dealt a different persona, tour and technique. The persona changes the real browser: screen, touch, network speed.
 - **[User crowd](docs/crowd.md).** Simulated users with different personas try one goal, and code counts who made it, who gave up and where. Try `pnpm tripwire crowd --dry-run` to see the personas and the cost estimate before spending anything.
 - **[Fix Guide arena](docs/fix-guide-arena.md).** Opt-in, for Critical bugs: three fix proposals attack each other and the best one becomes the Fix Guide.
-- **[Four testing engines](docs/engines.md).** Playwright drives the browser, Selenium replays key bugs and passes in a second driver so no result rests on one tool, REST Assured runs API checks a second time and hands them to Java teams as runnable tests, and Node teams get the same checks as Vitest tests. `tripwire engines updates` says when a newer release of any of them is worth moving to. Code picks which engine does what.
+- **[Four testing engines](docs/engines.md).** Playwright drives the browser, Selenium replays key bugs and passes in a second driver so no result rests on one tool, REST Assured runs API checks a second time and hands them to Java teams as runnable tests, and Node teams get the same checks as Vitest tests, also run once before they are handed over. `tripwire engines updates` says when a newer release of any of them is worth moving to. Code picks which engine does what.
 
 ## How it works
 

@@ -33,7 +33,7 @@ export function pinnedEngines(): PinnedEngine[] {
     { name: "REST Assured", job: "runs API checks as Java tests", source: "maven", id: "io.rest-assured:rest-assured", pinned: REST_ASSURED_VERSION, where: "REST_ASSURED_VERSION in packages/core/src/engines.ts", notes: "https://github.com/rest-assured/rest-assured/releases", hold: "the 5 line still runs on Java 8; newer lines need Java 17" },
     { name: "JUnit", job: "runs the Java tests", source: "maven", id: "org.junit.jupiter:junit-jupiter", pinned: JUNIT_VERSION, where: "JUNIT_VERSION in packages/core/src/engines.ts", notes: "https://github.com/junit-team/junit-framework/releases", hold: "the 5 line still runs on Java 8; newer lines need Java 17" },
     { name: "Maven Surefire", job: "reports the Java results", source: "maven", id: "org.apache.maven.plugins:maven-surefire-plugin", pinned: SUREFIRE_VERSION, where: "SUREFIRE_VERSION in packages/core/src/engines.ts", notes: "https://github.com/apache/maven-surefire/releases" },
-    { name: "Vitest", job: "API checks as JavaScript tests", source: "npm", id: "vitest", pinned: VITEST_VERSION, where: "VITEST_VERSION in packages/core/src/engines.ts", notes: "https://github.com/vitest-dev/vitest/releases" },
+    { name: "Vitest", job: "runs API checks as JavaScript tests", source: "npm", id: "vitest", pinned: VITEST_VERSION, where: "packages/core/package.json and VITEST_VERSION in packages/core/src/engines.ts", notes: "https://github.com/vitest-dev/vitest/releases" },
   ];
 }
 

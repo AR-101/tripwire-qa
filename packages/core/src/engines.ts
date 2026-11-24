@@ -7,6 +7,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync, type SpawnOptionsWithoutStdio } from "node:child_process";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { z } from "zod";
@@ -109,7 +110,7 @@ export function pickEngines(i: PickInput): EnginePick {
   if (i.stack.includes("java")) { pick.handover = "REST Assured"; why.push("The project is Java, so API checks are handed over as REST Assured tests the team can drop into its suite."); }
   else if (i.stack.includes("node")) { pick.handover = "Vitest"; why.push("The project is Node, so API checks are handed over as Vitest tests the team can drop into its suite."); }
   else why.push(`The project is ${i.stack.length ? i.stack.join(" and ") : "not linked to a repository"}; tests are still written on request, as Vitest (JavaScript) or REST Assured (Java).`);
-  if (pick.handover === "Vitest") return pick;
+  if (pick.handover === "Vitest") { pick.second = "Vitest"; why.push("Exported checks are run once with Vitest, so the test files handed over are known to work. It shares Node's fetch with Tripwire's client, so it checks the files, not the network stack."); return pick; }
   if (i.tools && canRunJava(i.tools)) { pick.second = "REST Assured"; why.push("Java and Maven are here, so exported checks are run once with REST Assured and compared with what Tripwire's client saw."); }
   else if (pick.handover && i.tools) why.push("A Java development kit and Maven are not both on this computer, so the REST Assured tests are written but not run here.");
   return pick;
@@ -419,9 +420,102 @@ export async function restAssuredStatus(tools: Toolchain = toolchain()): Promise
   }
 }
 
-/** What Tripwire's client saw against what REST Assured saw, check by check. */
-export function compareApiRun(checks: Pick<ApiCheck, "name" | "failsToday">[], run: ApiTestRun) {
-  const names = methodNames(checks);
+/** Where the installed Vitest starts from, if it is installed. */
+export function vitestBin(): string | undefined {
+  try { const f = join(dirname(createRequire(import.meta.url).resolve("vitest/package.json")), "vitest.mjs"); return existsSync(f) ? f : undefined; } catch { return undefined; }
+}
+
+export interface RunVitestInput {
+  /** The npm project: <run>/exports/vitest. */
+  projectDir: string;
+  /** One test file in it. All files when left out. */
+  file?: string;
+  baseUri: string;
+  /** Extra values the tests may read (the names a person chose to pass). Nothing else from the environment gets in. */
+  env?: Record<string, string>;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+/** Runs generated Vitest tests with Tripwire's own pinned Vitest, one run at a time, and reads the results back. */
+export function runVitest(o: RunVitestInput): Promise<ApiTestRun> {
+  const next = queue.then(() => vitestOnce(o));
+  queue = next.catch(() => undefined);
+  return next;
+}
+
+async function vitestOnce(o: RunVitestInput): Promise<ApiTestRun> {
+  const t0 = Date.now();
+  const secs = () => Math.round((Date.now() - t0) / 100) / 10;
+  const bin = vitestBin();
+  if (!bin) return { ran: false, reason: "Vitest is not installed with Tripwire: run pnpm install.", seconds: 0, results: [] };
+  if (!existsSync(join(o.projectDir, "package.json"))) return { ran: false, reason: "No exported tests in this run.", seconds: 0, results: [] };
+  if (o.signal?.aborted) return { ran: false, reason: "Stopped.", seconds: 0, results: [] };
+  const tmp = mkdtempSync(join(tmpdir(), "tw-vitest-"));
+  const report = join(tmp, "results.json");
+  const env: Record<string, string> = {};
+  for (const k of PASS_ENV) if (process.env[k] !== undefined) env[k] = process.env[k]!;
+  Object.assign(env, o.env ?? {}, { TRIPWIRE_BASE_URI: o.baseUri.replace(/\/$/, ""), CI: "1", NO_COLOR: "1" });
+  try {
+    const { code, text, why } = await new Promise<{ code: number | null; text: string; why?: string }>((done) => {
+      const child = spawn(process.execPath, [bin, "run", "--root", o.projectDir, "--reporter=json", `--outputFile=${report}`, ...(o.file ? [o.file] : [])], { cwd: o.projectDir, env: env as NodeJS.ProcessEnv, windowsHide: true, detached: !WIN });
+      let text = "", why: string | undefined;
+      const stop = (reason: string) => {
+        why = reason;
+        try { if (WIN) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }); else process.kill(-child.pid!, "SIGKILL"); } catch { /* already gone */ }
+      };
+      const timer = setTimeout(() => stop("It took too long and was stopped."), o.timeoutMs ?? 120_000);
+      const onAbort = () => stop("Stopped.");
+      o.signal?.addEventListener("abort", onAbort, { once: true });
+      child.stdout.on("data", (d) => { text += d; });
+      child.stderr.on("data", (d) => { text += d; });
+      const end = (code: number | null) => { clearTimeout(timer); o.signal?.removeEventListener("abort", onAbort); done({ code, text, why }); };
+      child.on("error", (e) => { text += String(e); end(1); });
+      child.on("close", end);
+    });
+    if (why) return { ran: false, reason: why, seconds: secs(), results: [] };
+    let doc: { testResults?: { message?: string; assertionResults?: { title: string; status: string; failureMessages?: string[] }[] }[] } | undefined;
+    try { doc = JSON.parse(readFileSync(report, "utf8")); } catch { /* no report written */ }
+    const results: ApiTestResult[] = (doc?.testResults ?? []).flatMap((f) => (f.assertionResults ?? []).map((a) => {
+      const status = a.status === "passed" ? "passed" as const : a.status === "failed" ? "failed" as const : "skipped" as const;
+      const message = status === "failed" ? short((a.failureMessages ?? []).join(" ").split("\n")[0]) : undefined;
+      return { name: a.title, method: a.title, status, ...(message ? { message } : {}) };
+    }));
+    if (!results.length) {
+      const broken = (doc?.testResults ?? []).map((f) => f.message).filter(Boolean).join(" ");
+      return { ran: false, reason: short(broken || text.split(/\r?\n/).filter((l) => /error/i.test(l)).slice(0, 3).join(" ") || `Vitest ended with code ${code} and wrote no results.`), seconds: secs(), results: [] };
+    }
+    return { ran: true, seconds: secs(), results };
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+/** Proves Vitest really works here: a two-check project against a tiny local page, expecting one pass and one fail. */
+export async function vitestStatus(): Promise<{ ok: boolean; detail: string }> {
+  if (!vitestBin()) return { ok: false, detail: "not installed: run pnpm install. Tests are written, not run here" };
+  const dir = mkdtempSync(join(tmpdir(), "tw-vt-check-"));
+  const server = createServer((req, res) => { res.writeHead(req.url === "/ok" ? 200 : 404, { "content-type": "text/plain" }); res.end("tripwire"); });
+  try {
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const out = writeVitest(dir, "Self check", base, [
+      { name: "answers", method: "GET", path: "/ok", expectStatus: 200, expectBodyContains: ["tripwire"] },
+      { name: "wrong on purpose", method: "GET", path: "/ok", expectStatus: 500 },
+    ]);
+    const r = await runVitest({ projectDir: join(dir, out.project), baseUri: base });
+    const status = (n: string) => r.results.find((x) => x.name === n)?.status;
+    if (r.ran && status("answers") === "passed" && status("wrong on purpose") === "failed") return { ok: true, detail: `${VITEST_VERSION} (ran a sample test in ${r.seconds}s)` };
+    return { ok: false, detail: `the sample test did not run: ${r.reason ?? "unexpected results"}` };
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** What Tripwire's client saw against what the second runner saw, check by check. */
+export function compareApiRun(checks: Pick<ApiCheck, "name" | "failsToday">[], run: ApiTestRun, engine: "REST Assured" | "Vitest" = "REST Assured") {
+  const names = engine === "Vitest" ? testTitles(checks) : methodNames(checks);
   const rows = checks.map((c, i) => {
     const r = run.results.find((x) => x.method === names[i]);
     const expected = c.failsToday ? "failed" : "passed";
@@ -432,16 +526,16 @@ export function compareApiRun(checks: Pick<ApiCheck, "name" | "failsToday">[], r
   const disagree = rows.filter((r) => r.agrees === false);
   const skipped = rows.filter((r) => r.agrees === undefined).length;
   const verdict = disagree.length
-    ? `REST Assured disagrees on ${disagree.length} of ${rows.length}: ${disagree.map((d) => `"${d.name}" (you said it ${d.tripwire === "passed" ? "passes" : "fails"} today, REST Assured ${d.restAssured})`).join("; ")}. Run those again with api.request. If the two engines still differ, record the result as needs_review, not confirmed and not a pass.`
-    : agree ? `REST Assured saw the same as you on ${agree} check${agree === 1 ? "" : "s"}${skipped ? ` (${skipped} skipped: they need a value from the environment)` : ""}. Say so in your finding.`
-    : "No check could be compared: each one needs a value from the environment, so REST Assured skipped it.";
+    ? `${engine} disagrees on ${disagree.length} of ${rows.length}: ${disagree.map((d) => `"${d.name}" (you said it ${d.tripwire === "passed" ? "passes" : "fails"} today, ${engine} ${d.restAssured})`).join("; ")}. Run those again with api.request. If the two engines still differ, record the result as needs_review, not confirmed and not a pass.`
+    : agree ? `${engine} saw the same as you on ${agree} check${agree === 1 ? "" : "s"}${skipped ? ` (${skipped} skipped: they need a value from the environment)` : ""}. Say so in your finding.`
+    : "No check could be compared: each one needs a value from the environment, so the second run skipped it.";
   return { agree, disagree: disagree.length, skipped, rows, verdict };
 }
 
 export const engineTools = [
   defineTool({
     name: "verify.exportApiTests",
-    description: "Hand API checks you already ran with api.request to the developers as runnable tests: REST Assured (Java, 'mvn test') or Vitest (JavaScript, 'npm test'). The format follows the project's language unless you set it. Only export what you saw happen: each check states the status and body text for behaviour that holds today, or (with failsToday: true) for how a bug should behave once fixed. When the format is REST Assured and Java and Maven are on this computer, the tests are also run once, and the result says whether REST Assured saw the same as you. Secrets never go in the file: write ${ENV_NAME} as the header value (those checks are skipped in the run here).",
+    description: "Hand API checks you already ran with api.request to the developers as runnable tests: REST Assured (Java, 'mvn test') or Vitest (JavaScript, 'npm test'). The format follows the project's language unless you set it. Only export what you saw happen: each check states the status and body text for behaviour that holds today, or (with failsToday: true) for how a bug should behave once fixed. The tests are also run once when they can be (Vitest always; REST Assured when Java and Maven are on this computer), and the result says whether that run saw the same as you. Secrets never go in the file: write ${ENV_NAME} as the header value (those checks are skipped in the run here).",
     schema: z.object({
       name: z.string().describe("a short name for the group, e.g. 'Booking access'"),
       checks: z.array(ApiCheckSchema).min(1).max(20),
@@ -454,7 +548,15 @@ export const engineTools = [
       const format = i.format ?? (detectStack(ctx.cfg.repo).includes("java") ? "rest-assured" : "vitest");
       if (format === "vitest") {
         const v = writeVitest(ctx.runDir, i.name, base, i.checks);
-        return { ...v, format: "Vitest", tests: i.checks.length, note: "Written, not run. Mention the file in your finding so the developer can run it with npm install && npm test." };
+        const wrote = { ...v, format: "Vitest", tests: i.checks.length };
+        const where = ctx.guard.url(base);
+        if (where === "production") return { ...wrote, note: "Written, not run: generated tests never run against production. Mention the file in your finding so the developer can run it." };
+        if (!vitestBin()) return { ...wrote, note: "Written, not run. Mention the file in your finding so the developer can run it with npm install && npm test." };
+        for (let k = 0; k < i.checks.length; k++) await ctx.rate.take(base, ctx.guard.ratePerSecond(where), ctx.kill.signal);
+        const ran = await runVitest({ projectDir: join(ctx.runDir, v.project), file: fileName(i.name), baseUri: base, signal: ctx.kill.signal });
+        if (!ran.ran) return { ...wrote, note: `Written. Vitest could not run here: ${ran.reason} Mention the file in your finding.` };
+        const c = compareApiRun(i.checks, ran, "Vitest");
+        return { ...wrote, secondRun: { engine: "Vitest", seconds: ran.seconds, agree: c.agree, disagree: c.disagree, skipped: c.skipped, checks: c.rows }, verdict: c.verdict };
       }
       const out = writeRestAssured(ctx.runDir, i.name, base, i.checks);
       const written = { ...out, format: "REST Assured", tests: i.checks.length };

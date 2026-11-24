@@ -26,7 +26,14 @@ async function apiTests(core: typeof import("@tripwire/core"), p: ReturnType<typ
   const env: Record<string, string> = {};
   for (const n of p.list.env ?? []) { const v = process.env[n]; if (v === undefined) throw new UsageError(`--env ${n}: ${n} is not set in this shell.`); env[n] = v; }
   say(`running the exported API tests for ${rel(root, dir)} against ${base}...`);
-  const r = await core.runRestAssured({ projectDir: join(dir, "exports", "rest-assured"), baseUri: base, env });
+  const java = join(dir, "exports", "rest-assured"), node = join(dir, "exports", "vitest");
+  const runs = [
+    ...(existsSync(join(node, "package.json")) ? [await core.runVitest({ projectDir: node, baseUri: base, env })] : []),
+    ...(existsSync(join(java, "pom.xml")) ? [await core.runRestAssured({ projectDir: java, baseUri: base, env })] : []),
+  ];
+  const stuck = runs.find((x) => !x.ran);
+  const r = !runs.length ? { ran: false, reason: "No exported tests in this run.", seconds: 0, results: [] }
+    : stuck ?? { ran: true, seconds: Math.round(runs.reduce((n, x) => n + x.seconds, 0) * 10) / 10, results: runs.flatMap((x) => x.results) };
   const failed = r.results.filter((x) => x.status === "failed").length;
   if (!r.ran || failed) process.exitCode = 1;
   if (p.bool.json) return out({ run: rel(root, dir), target: base, ...r });
@@ -395,7 +402,7 @@ async function main() {
     let cfg: import("@tripwire/core").TripwireConfig | undefined;
     try { cfg = await core.loadConfig(core.findRoot()); } catch { /* no project here: report the machine only */ }
     const tools = core.toolchain();
-    const [browsers, selenium, restAssured] = await Promise.all([core.browserEngines(), core.secondEngineStatus(), core.restAssuredStatus(tools)]);
+    const [browsers, selenium, restAssured, vitest] = await Promise.all([core.browserEngines(), core.secondEngineStatus(), core.restAssuredStatus(tools), core.vitestStatus()]);
     const stack = core.detectStack(cfg?.repo);
     const env = cfg?.targets.some((t) => t.env === "production") ? "production" as const : "staging" as const;
     const seleniumOn = selenium.ok && cfg?.secondEngine !== false;
@@ -406,6 +413,7 @@ async function main() {
         playwright: { ready: browsers.chromium, detail: browsers.chromium ? `Chromium${core.ENGINES.filter((e) => e !== "chromium" && browsers[e]).map((e) => `, ${e}`).join("")}` : "Chromium is not installed: run pnpm bootstrap" },
         selenium: { ready: selenium.ok, detail: selenium.ok ? selenium.detail : `not ready: ${selenium.detail}` },
         restAssured: { ready: restAssured.ok, detail: restAssured.ok ? restAssured.detail : `not ready: ${restAssured.detail}` },
+        vitest: { ready: vitest.ok, detail: vitest.ok ? vitest.detail : `not ready: ${vitest.detail}` },
       },
       project: { stack: stack.length ? stack : "no repository linked (repo in tripwire.config.ts)", secondEngine: cfg?.secondEngine === false ? "off in the config" : "on" },
       picks: { browser: ui, api },
@@ -416,6 +424,7 @@ async function main() {
       `Playwright          ${mark(report.engines.playwright.ready)} ${report.engines.playwright.detail}`,
       `Selenium WebDriver  ${mark(report.engines.selenium.ready)} ${report.engines.selenium.detail}`,
       `REST Assured        ${mark(report.engines.restAssured.ready)} ${report.engines.restAssured.detail}`,
+      `Vitest              ${mark(report.engines.vitest.ready)} ${report.engines.vitest.detail}`,
       "",
       `Browser checks: ${ui.primary}${ui.second ? `, re-checked by ${ui.second}` : ""}`,
       ...ui.why.map((w) => `  ${w}`),

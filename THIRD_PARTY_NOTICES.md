@@ -41,7 +41,6 @@ SIL Open Font License, Version 1.1. The licence text is in `packages/core/assets
 ## Referenced, not included
 
 - REST Assured (Apache-2.0, https://github.com/rest-assured/rest-assured). Tripwire writes test files that use it. Its code is not in this repository; Maven fetches it when those tests run. Apache Maven (Apache-2.0) and a Java kit are tools you install yourself; Tripwire only starts them.
-- Vitest (MIT, https://github.com/vitest-dev/vitest). Tripwire writes test files that use it. Its code is not in this repository; npm fetches it when you run those tests.
 
 ## Design inspiration
 
@@ -72,7 +71,7 @@ package and is used as installed.
 
 ## All production dependencies
 
-468 packages, direct and transitive, as reported by `pnpm licenses list --prod`, grouped by licence.
+495 packages, direct and transitive, as reported by `pnpm licenses list --prod`, grouped by licence.
 Optional packages built for one operating system (for example the `@img/sharp-*` binaries) are listed
 for the platform this file was generated on.
 
@@ -92,7 +91,7 @@ for the platform this file was generated on.
 
 - tslib 2.9.1
 
-### Apache-2.0 (47)
+### Apache-2.0 (48)
 
 - @anthropic-ai/sdk 1.11.0
 - @bazel/runfiles 6.5.0
@@ -123,6 +122,7 @@ for the platform this file was generated on.
 - csp_evaluator 1.1.8
 - detect-libc 2.0.2, 2.1.2
 - ecdsa-sig-formatter 1.0.11
+- expect-type 1.4.0
 - gaxios 7.3.1
 - gcp-metadata 8.1.2
 - google-auth-library 10.9.1
@@ -197,7 +197,7 @@ for the platform this file was generated on.
 
 - sentry 0.49.0
 
-### ISC (31)
+### ISC (32)
 
 - @prisma/dev 0.24.17
 - cliui 9.0.1
@@ -228,10 +228,11 @@ for the platform this file was generated on.
 - which 2.0.2
 - wrappy 1.0.2
 - y18n 5.0.8
+- yaml 2.9.0
 - yargs-parser 22.0.0
 - zod-to-json-schema 3.25.2
 
-### MIT (346)
+### MIT (369)
 
 - @babel/runtime 7.29.14
 - @cfworker/json-schema 4.1.6
@@ -246,7 +247,9 @@ for the platform this file was generated on.
 - @formatjs/intl-localematcher 0.6.2
 - @hono/node-server 2.1.11
 - @img/colour 1.1.0
+- @jridgewell/resolve-uri 3.1.3
 - @jridgewell/sourcemap-codec 1.6.0
+- @jridgewell/trace-mapping 0.3.31
 - @libsql/client 0.17.4
 - @libsql/core 0.17.4
 - @libsql/hrana-client 0.10.0
@@ -257,7 +260,7 @@ for the platform this file was generated on.
 - @next/env 16.4.6
 - @next/swc-win32-x64-msvc 16.4.6
 - @oxc-parser/binding-win32-x64-msvc 0.152.0
-- @oxc-project/types 0.152.0
+- @oxc-project/types 0.152.0, 0.156.0
 - @radix-ui/number 1.1.3
 - @radix-ui/primitive 1.1.3, 1.2.0
 - @radix-ui/react-accessible-icon 1.2.0
@@ -318,6 +321,8 @@ for the platform this file was generated on.
 - @radix-ui/react-use-size 1.1.5
 - @radix-ui/react-visually-hidden 1.2.13
 - @radix-ui/rect 1.1.3
+- @rolldown/binding-win32-x64-msvc 1.2.19
+- @rolldown/pluginutils 1.1.1
 - @sentry/bundler-plugins 11.15.0
 - @sentry/conventions 0.33.0
 - @sentry/core 11.15.0
@@ -327,6 +332,7 @@ for the platform this file was generated on.
 - @sentry/server-utils 11.15.0
 - @stablelib/base64 1.0.1
 - @standard-schema/spec 1.1.0
+- @types/chai 5.2.3
 - @types/d3-array 3.0.3
 - @types/d3-color 3.1.0
 - @types/d3-delaunay 6.0.1
@@ -338,6 +344,8 @@ for the platform this file was generated on.
 - @types/d3-shape 3.1.7
 - @types/d3-time 3.0.0
 - @types/d3-time-format 2.1.0
+- @types/deep-eql 4.0.2
+- @types/estree 1.0.10
 - @types/geojson 7946.0.16
 - @types/lodash 4.17.27
 - @types/node 24.19.2
@@ -353,6 +361,8 @@ for the platform this file was generated on.
 - @visx/responsive 4.0.1-alpha.0
 - @visx/scale 4.0.1-alpha.0
 - @visx/shape 4.0.1-alpha.0
+- @vitest/mocker 5.1.0
+- @vitest/spy 5.1.0
 - accepts 2.0.0
 - agent-base 7.1.4
 - ajv 8.20.0
@@ -361,6 +371,7 @@ for the platform this file was generated on.
 - ansi-regex 5.0.1, 6.6.0
 - ansi-styles 6.2.3
 - aria-hidden 1.2.6
+- assertion-error 2.0.1
 - async-mutex 0.5.0
 - atomically 2.1.1
 - aws-ssl-profiles 1.1.2
@@ -375,6 +386,7 @@ for the platform this file was generated on.
 - c12 3.3.4
 - call-bind-apply-helpers 1.0.2
 - call-bound 1.0.4
+- chai 6.3.0
 - chokidar 5.0.0
 - classnames 2.5.1
 - client-only 0.0.1
@@ -409,10 +421,12 @@ for the platform this file was generated on.
 - env-paths 3.0.0
 - es-define-property 1.0.1
 - es-errors 1.3.0
+- es-module-lexer 2.3.2
 - es-object-atoms 1.1.2
 - escalade 3.2.0
 - escape-html 1.0.3
 - escape-string-regexp 4.0.0
+- estree-walker 3.0.3
 - etag 1.8.1
 - eventsource 3.0.7
 - eventsource-parser 3.1.1
@@ -424,6 +438,7 @@ for the platform this file was generated on.
 - fast-decode-uri-component 1.0.1
 - fast-deep-equal 3.1.3
 - fast-querystring 1.1.2
+- fdir 6.5.0
 - fetch-blob 3.2.0
 - finalhandler 2.1.1
 - find-my-way 9.7.0
@@ -493,6 +508,7 @@ for the platform this file was generated on.
 - node-fetch 3.3.2
 - object-assign 4.1.1
 - object-inspect 1.14.0
+- obug 3.0.0
 - ohash 2.0.12
 - on-finished 2.4.2
 - open 11.0.4
@@ -503,9 +519,10 @@ for the platform this file was generated on.
 - path-to-regexp 8.4.2
 - pathe 2.0.3
 - perfect-debounce 2.1.0
+- picomatch 4.0.7
 - pkce-challenge 5.0.1
 - pkg-types 2.4.0
-- postcss 8.5.23
+- postcss 8.5.23, 8.5.33
 - powershell-utils 0.2.1
 - process-nextick-args 2.0.1
 - proper-lockfile 4.1.2
@@ -527,6 +544,7 @@ for the platform this file was generated on.
 - ret 0.5.1
 - retry 0.12.0, 0.13.1
 - robots-parser 3.0.1
+- rolldown 1.2.19
 - router 2.3.0
 - run-applescript 7.1.0
 - safe-buffer 5.1.2, 5.2.1
@@ -546,7 +564,7 @@ for the platform this file was generated on.
 - sql-escaper 1.9.1
 - standardwebhooks 1.3.0
 - statuses 2.0.2
-- std-env 3.10.0
+- std-env 3.10.0, 4.3.0
 - string-width 7.2.0, 8.3.0
 - string_decoder 1.1.1
 - strip-ansi 6.0.1, 7.2.0
@@ -556,6 +574,9 @@ for the platform this file was generated on.
 - tagged-tag 1.0.0
 - tailwind-merge 3.7.1
 - third-party-web 0.30.0
+- tinybench 6.2.5
+- tinyexec 1.3.1
+- tinyglobby 0.2.17
 - tldts-core 7.5.5
 - tldts-icann 7.5.5
 - tmp 0.2.7
@@ -570,8 +591,11 @@ for the platform this file was generated on.
 - util-deprecate 1.0.2
 - valibot 1.4.2
 - vary 1.1.2
+- vite 8.3.8
+- vitest 5.1.0
 - web-streams-polyfill 3.3.3
 - when-exit 2.1.5
+- why-is-node-running 3.2.1
 - wrap-ansi 9.0.2
 - ws 8.23.0
 - wsl-utils 1.0.1
@@ -584,10 +608,12 @@ for the platform this file was generated on.
 
 - @visx/vendor 4.0.0-alpha.0
 
-### MPL-2.0 (2)
+### MPL-2.0 (4)
 
 - @axe-core/playwright 4.14.0
 - axe-core 4.14.0, 4.14.1
+- lightningcss 1.33.0
+- lightningcss-win32-x64-msvc 1.33.0
 
 ### Unlicense (3)
 

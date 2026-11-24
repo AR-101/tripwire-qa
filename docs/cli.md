@@ -293,11 +293,12 @@ Shows the testing engines and what each does for this project:
   Playwright         drives the browser for every agent
   Selenium WebDriver replays key results in a second, separate driver (starts Chrome once to check it works)
   REST Assured       runs exported API checks as Java tests (runs one sample test to check Java and Maven work)
+  Vitest             runs exported API checks as JavaScript tests (runs one sample test)
 The choice is made in code from the project's files and what is installed, and each line says why.
 Turn the second engine off with secondEngine: false in tripwire.config.ts.
 
 tripwire engines test [runId] [--env NAME]... [--json]
-Runs the REST Assured tests a run exported (exports/rest-assured) against the first target in the config.
+Runs the tests a run exported (exports/vitest and exports/rest-assured) against the first target in the config.
 Never on production. Only the variables you name with --env reach the tests. Exits 1 when a test fails
 or nothing could run. Java is found from TRIPWIRE_JAVA_HOME, JAVA_HOME, the PATH or the usual install
 folders; Maven from TRIPWIRE_MAVEN_HOME, MAVEN_HOME, the PATH or ~/.tripwire/tools.
