@@ -107,7 +107,9 @@ export function pickEngines(i: PickInput): EnginePick {
   const pick: EnginePick = { primary: "Tripwire HTTP client", why };
   why.push("API calls go through Tripwire's own client: allowlist, rate limit and the production rules apply to every request.");
   if (i.stack.includes("java")) { pick.handover = "REST Assured"; why.push("The project is Java, so API checks are handed over as REST Assured tests the team can drop into its suite."); }
-  else why.push(`The project is ${i.stack.length ? i.stack.join(" and ") : "not linked to a repository"}; REST Assured tests are still written on request, for teams that test their API from Java.`);
+  else if (i.stack.includes("node")) { pick.handover = "Vitest"; why.push("The project is Node, so API checks are handed over as Vitest tests the team can drop into its suite."); }
+  else why.push(`The project is ${i.stack.length ? i.stack.join(" and ") : "not linked to a repository"}; tests are still written on request, as Vitest (JavaScript) or REST Assured (Java).`);
+  if (pick.handover === "Vitest") return pick;
   if (i.tools && canRunJava(i.tools)) { pick.second = "REST Assured"; why.push("Java and Maven are here, so exported checks are run once with REST Assured and compared with what Tripwire's client saw."); }
   else if (pick.handover && i.tools) why.push("A Java development kit and Maven are not both on this computer, so the REST Assured tests are written but not run here.");
   return pick;
@@ -129,6 +131,10 @@ export const ApiCheckSchema = z.object({
 export type ApiCheck = z.infer<typeof ApiCheckSchema>;
 
 export const REST_ASSURED_VERSION = "5.5.7";
+export const JUNIT_VERSION = "5.14.4";
+export const SUREFIRE_VERSION = "3.5.5";
+/** The Vitest release written into exported JavaScript tests. */
+export const VITEST_VERSION = "5.1.0";
 const javaString = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, "\\\"").replace(/\r?\n/g, "\\n").replace(/\t/g, "\\t")}"`;
 /** "${NAME}" in a header value becomes System.getenv("NAME"), so no secret is ever written to the file. */
 const headerValue = (v: string) => { const m = /^\$\{([A-Z0-9_]+)\}$/.exec(v.trim()); return m ? `System.getenv("${m[1]}")` : javaString(v); };
@@ -216,11 +222,11 @@ export const REST_ASSURED_POM = `<?xml version="1.0" encoding="UTF-8"?>
   </properties>
   <dependencies>
     <dependency><groupId>io.rest-assured</groupId><artifactId>rest-assured</artifactId><version>${REST_ASSURED_VERSION}</version><scope>test</scope></dependency>
-    <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.14.4</version><scope>test</scope></dependency>
+    <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>${JUNIT_VERSION}</version><scope>test</scope></dependency>
   </dependencies>
   <build>
     <plugins>
-      <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.5.5</version></plugin>
+      <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>${SUREFIRE_VERSION}</version></plugin>
     </plugins>
   </build>
 </project>
@@ -235,6 +241,63 @@ export function writeRestAssured(runDir: string, name: string, baseUri: string, 
   const file = `${className(name)}.java`;
   writeFileSync(join(src, file), renderRestAssured(name, baseUri, checks));
   return { project: "exports/rest-assured", file: `exports/rest-assured/src/test/java/${file}` };
+}
+
+// ---------- Vitest handover (JavaScript and TypeScript projects) ----------
+
+const js = (s: string) => JSON.stringify(s);
+/** Test titles, in order. Two checks with the same name still get two titles. */
+export function testTitles(checks: Pick<ApiCheck, "name">[]): string[] {
+  const seen = new Map<string, number>();
+  return checks.map((c) => { const n = (seen.get(c.name) ?? 0) + 1; seen.set(c.name, n); return n > 1 ? `${c.name} (${n})` : c.name; });
+}
+export const fileName = (s: string) => `${s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "api"}.test.mjs`;
+
+/**
+ * One Vitest file of API checks that use the built-in fetch. Same rules as the Java form: the base address
+ * comes from TRIPWIRE_BASE_URI, redirects are not followed, and a check that needs a value from the
+ * environment is skipped, not failed, when that value is not set.
+ */
+export function renderVitest(baseUri: string, checks: ApiCheck[]): string {
+  const titles = testTitles(checks);
+  const tests = checks.map((c, i) => {
+    const needs = [...new Set(Object.values(c.headers ?? {}).map(envName).filter((n): n is string => !!n))];
+    const headers = Object.entries(c.headers ?? {}).map(([k, v]) => { const n = envName(v); return `${js(k)}: ${n ? `process.env.${n}` : js(v)}`; });
+    const opener = needs.length ? `test.skipIf(${needs.map((n) => `!process.env.${n}`).join(" || ")})` : "test";
+    return [
+      ...(c.failsToday ? ["// How this should behave once the bug is fixed. It failed when Tripwire wrote it."] : []),
+      `${opener}(${js(titles[i])}, async () => {`,
+      `  const r = await call(${js(c.method.toUpperCase())}, ${js(c.path)}, { ${headers.join(", ")} }${c.body !== undefined ? `, ${js(c.body)}` : ""});`,
+      `  expect(r.status).toBe(${c.expectStatus});`,
+      ...(c.expectBodyContains ?? []).map((t) => `  expect(r.text).toContain(${js(t)});`),
+      ...(c.expectBodyLacks ?? []).map((t) => `  expect(r.text).not.toContain(${js(t)});`),
+      "});",
+    ].join("\n");
+  });
+  return `// Written by Tripwire QA from checks its agents ran. Run with: npm install && npm test
+import { expect, test } from "vitest";
+
+const BASE = (process.env.TRIPWIRE_BASE_URI || ${js(baseUri.replace(/\/$/, ""))}).replace(/\\/$/, "");
+
+async function call(method, path, headers, body) {
+  const res = await fetch(BASE + path, { method, headers, body, redirect: "manual" });
+  return { status: res.status, text: await res.text() };
+}
+
+${tests.join("\n\n")}
+`;
+}
+
+export const VITEST_PACKAGE = `${JSON.stringify({ name: "tripwire-api-checks", private: true, type: "module", scripts: { test: "vitest run" }, devDependencies: { vitest: VITEST_VERSION } }, null, 2)}\n`;
+
+/** Writes the small npm project (once) and one test file under <runDir>/exports/vitest. Returns run-relative paths. */
+export function writeVitest(runDir: string, name: string, baseUri: string, checks: ApiCheck[]) {
+  const dir = join(runDir, "exports", "vitest");
+  mkdirSync(dir, { recursive: true });
+  if (!existsSync(join(dir, "package.json"))) writeFileSync(join(dir, "package.json"), VITEST_PACKAGE);
+  const file = fileName(name);
+  writeFileSync(join(dir, file), renderVitest(baseUri, checks));
+  return { project: "exports/vitest", file: `exports/vitest/${file}` };
 }
 
 // ---------- Running the tests: REST Assured as a second opinion on API results ----------
@@ -378,17 +441,23 @@ export function compareApiRun(checks: Pick<ApiCheck, "name" | "failsToday">[], r
 export const engineTools = [
   defineTool({
     name: "verify.exportApiTests",
-    description: "Hand API checks you already ran with api.request to the developers as REST Assured (Java) tests they can run with 'mvn test'. Only export what you saw happen: each check states the status and body text for behaviour that holds today, or (with failsToday: true) for how a bug should behave once fixed. When Java and Maven are on this computer the tests are also run once, and the result says whether REST Assured saw the same as you. Secrets never go in the file: write ${ENV_NAME} as the header value (those checks are skipped in the run here).",
+    description: "Hand API checks you already ran with api.request to the developers as runnable tests: REST Assured (Java, 'mvn test') or Vitest (JavaScript, 'npm test'). The format follows the project's language unless you set it. Only export what you saw happen: each check states the status and body text for behaviour that holds today, or (with failsToday: true) for how a bug should behave once fixed. When the format is REST Assured and Java and Maven are on this computer, the tests are also run once, and the result says whether REST Assured saw the same as you. Secrets never go in the file: write ${ENV_NAME} as the header value (those checks are skipped in the run here).",
     schema: z.object({
       name: z.string().describe("a short name for the group, e.g. 'Booking access'"),
       checks: z.array(ApiCheckSchema).min(1).max(20),
+      format: z.enum(["rest-assured", "vitest"]).optional().describe("leave out to follow the project: REST Assured for Java, Vitest otherwise"),
     }),
     run: async (i, ctx) => {
       const bad = i.checks.find((c) => !c.path.startsWith("/") || c.path.startsWith("//"));
       if (bad) throw new Error(`"${bad.path}" must be a path on the target, starting with one /`);
       const base = ctx.cfg.targets[0].url;
+      const format = i.format ?? (detectStack(ctx.cfg.repo).includes("java") ? "rest-assured" : "vitest");
+      if (format === "vitest") {
+        const v = writeVitest(ctx.runDir, i.name, base, i.checks);
+        return { ...v, format: "Vitest", tests: i.checks.length, note: "Written, not run. Mention the file in your finding so the developer can run it with npm install && npm test." };
+      }
       const out = writeRestAssured(ctx.runDir, i.name, base, i.checks);
-      const written = { ...out, tests: i.checks.length };
+      const written = { ...out, format: "REST Assured", tests: i.checks.length };
       const env = ctx.guard.url(base);
       if (env === "production") return { ...written, note: "Written, not run: generated tests never run against production. Mention the file in your finding so the developer can run it." };
       const tools = toolchain();

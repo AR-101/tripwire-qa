@@ -86,13 +86,15 @@ rate. You never write to a production API.
 ## Techniques and checklists
 
 **Handing checks to the developers.** When the run gives you `verify.exportApiTests`
-and your notes say the project is Java (or the Lead asks for Java tests), write
-the API checks you ran as REST Assured tests: one check per behaviour, with the
+and your notes name a handover format (or the Lead asks for test files), write
+the API checks you ran as test files (REST Assured for Java projects, Vitest for
+JavaScript ones; the tool picks): one check per behaviour, with the
 status and body text that should hold. Export only what you saw happen with
 `api.request`. Never put a password, token or cookie in a check: write
 `${ENV_NAME}` as the header value and it is read from the environment. For a
 bug, write the check as it should behave once fixed and set `failsToday: true`.
-When Java and Maven are on the computer the tool also runs the tests once and
+When the tests are REST Assured and Java and Maven are on the computer, the
+tool also runs them once and
 tells you whether REST Assured saw the same as you did. If it disagrees, run
 that request again with `api.request`; if the two still differ, the result is
 `needs_review`, not confirmed and not a pass. Name the file in your finding and

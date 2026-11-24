@@ -16,7 +16,7 @@ Get going
   doctor                   checks Node, the browser, your config, targets and models, with a fix for each
   providers [check]        which AI providers have keys, and a quick check of each
   browsers [install]       which browser engines are installed
-  engines [test]           which testing engines are ready (Playwright, Selenium, REST Assured); test runs exported API tests
+  engines [test|updates]   which testing engines are ready; test runs exported API tests; updates lists newer releases
 
 Test (App mode: keys come from .env; Claude Code mode needs none)
   run                      the whole team: Lead, testers, Reviewer, report. Ctrl+C stops everything
@@ -301,6 +301,11 @@ Runs the REST Assured tests a run exported (exports/rest-assured) against the fi
 Never on production. Only the variables you name with --env reach the tests. Exits 1 when a test fails
 or nothing could run. Java is found from TRIPWIRE_JAVA_HOME, JAVA_HOME, the PATH or the usual install
 folders; Maven from TRIPWIRE_MAVEN_HOME, MAVEN_HOME, the PATH or ~/.tripwire/tools.
+
+tripwire engines updates [--min-age DAYS] [--json]
+Asks npm and Maven Central for the newest release of each engine Tripwire pins (Playwright, Selenium,
+REST Assured, JUnit, Surefire, Vitest) and says what to do: up to date, wait, or update. A release
+younger than 14 days (--min-age) is "wait". Only package names are sent. Nothing is installed or changed.
 ```
 
 ### `providers`

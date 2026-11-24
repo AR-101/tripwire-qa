@@ -26,7 +26,7 @@ test("engines: browser checks use Playwright, with Selenium as the second opinio
   assert.match(prod.why.join(" "), /Production/);
 });
 
-test("engines: API checks are handed over as REST Assured only for Java projects", () => {
+test("engines: API checks are handed over as REST Assured for Java projects", () => {
   const java = pickEngines({ check: "api", stack: ["java"], selenium: true, tools: { java: 17, maven: true, javaHome: "/jdk", mvn: "/mvn" } });
   assert.equal(java.primary, "Tripwire HTTP client");
   assert.equal(java.handover, "REST Assured");
@@ -35,7 +35,7 @@ test("engines: API checks are handed over as REST Assured only for Java projects
   const noMaven = pickEngines({ check: "api", stack: ["java"], selenium: true, tools: { java: 8, maven: false } });
   assert.match(noMaven.why.join(" "), /written but not run here/);
   assert.equal(noMaven.second, undefined);
-  assert.equal(pickEngines({ check: "api", stack: ["node"], selenium: true }).handover, undefined);
+  assert.equal(pickEngines({ check: "api", stack: ["python"], selenium: true }).handover, undefined);
   // The same input always gives the same answer.
   assert.deepEqual(pickEngines({ check: "api", stack: ["java"], selenium: true }), pickEngines({ check: "api", stack: ["java"], selenium: true }));
 });

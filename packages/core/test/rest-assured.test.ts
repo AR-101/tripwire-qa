@@ -83,25 +83,25 @@ function ctxFor(env: "staging" | "production") {
 
 test("rest assured: the export tool runs the tests and says whether both engines agree", { skip, timeout: 600_000 }, async () => {
   const ctx = ctxFor("staging");
-  const good = await executeTool(engineTools, "verify.exportApiTests", { name: "Health", checks: [CHECKS[0], CHECKS[1]] }, ctx);
+  const good = await executeTool(engineTools, "verify.exportApiTests", { format: "rest-assured", name: "Health", checks: [CHECKS[0], CHECKS[1]] }, ctx);
   assert.equal(good.ok, true, good.output);
   const a = JSON.parse(good.output);
   assert.equal(a.secondEngine.engine, "REST Assured");
   assert.deepEqual([a.secondEngine.agree, a.secondEngine.disagree], [2, 0]);
 
-  const wrong = await executeTool(engineTools, "verify.exportApiTests", { name: "Wrong", checks: [{ name: "Health is down", method: "GET", path: "/api/health", expectStatus: 503 }] }, ctx);
+  const wrong = await executeTool(engineTools, "verify.exportApiTests", { format: "rest-assured", name: "Wrong", checks: [{ name: "Health is down", method: "GET", path: "/api/health", expectStatus: 503 }] }, ctx);
   const b = JSON.parse(wrong.output);
   assert.equal(b.secondEngine.disagree, 1);
   assert.match(b.verdict, /needs_review/);
 
-  const off = await executeTool(engineTools, "verify.exportApiTests", { name: "Elsewhere", checks: [{ name: "x", method: "GET", path: "//example.com/x", expectStatus: 200 }] }, ctx);
+  const off = await executeTool(engineTools, "verify.exportApiTests", { format: "rest-assured", name: "Elsewhere", checks: [{ name: "x", method: "GET", path: "//example.com/x", expectStatus: 200 }] }, ctx);
   assert.equal(off.ok, false);
 });
 
 test("rest assured: tests are written but never run against production", { timeout: 60_000 }, async () => {
   const ctx = ctxFor("production");
   seen.length = 0;
-  const r = await executeTool(engineTools, "verify.exportApiTests", { name: "Health", checks: [CHECKS[0]] }, ctx);
+  const r = await executeTool(engineTools, "verify.exportApiTests", { format: "rest-assured", name: "Health", checks: [CHECKS[0]] }, ctx);
   const o = JSON.parse(r.output);
   assert.match(o.note, /never run against production/);
   assert.equal(o.secondEngine, undefined);

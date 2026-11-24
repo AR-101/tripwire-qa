@@ -1,0 +1,20 @@
+# Weekly pull requests for newer packages and actions. Each one runs the tests before anyone merges it.
+# A release must be 14 days old first, the same waiting period `tripwire engines updates` uses.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    groups:
+      testing-engines:
+        patterns: ["playwright", "@playwright/*", "selenium-webdriver", "@types/selenium-webdriver"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14

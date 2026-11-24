@@ -1,12 +1,13 @@
 # Testing engines
 
-Tripwire uses three open-source testing engines. Code picks which one does which job, from your project's files and what is installed. Models never choose an engine, so the same project always gets the same answer.
+Tripwire uses four open-source testing engines. Code picks which one does which job, from your project's files and what is installed. Models never choose an engine, so the same project always gets the same answer.
 
 | Engine | Job | When it is used |
 |---|---|---|
 | [Playwright](https://playwright.dev/) | Drives the browser for every agent. Records video and traces. | Always |
 | [Selenium WebDriver](https://www.selenium.dev/) | Replays key results in a second, separate browser driver. | App mode, staging and preview targets, when Chrome can start |
 | [REST Assured](https://rest-assured.io/) | Runs API checks a second time as Java tests, and is the form they are handed to developers in. | When Java and Maven are on the computer; always written for Java projects |
+| [Vitest](https://vitest.dev/) | The form API checks are handed to developers in when the project is JavaScript or TypeScript. | When your project has a `package.json` and is not Java |
 
 See what is ready on your computer and what was picked for this project:
 
@@ -97,11 +98,49 @@ Tripwire looks, in order, and changes nothing on your computer:
 
 To install Maven without touching the PATH, unpack the binary zip from [maven.apache.org](https://maven.apache.org/download.cgi) into `~/.tripwire/tools/`. Then run `pnpm tripwire engines`: it runs one sample test to prove the whole chain works. The first time, Maven downloads REST Assured and JUnit from Maven Central (about a minute), so do it at setup, not during a run.
 
+## Vitest handover
+
+When `repo` points at a Node project, the same API checks are written as Vitest tests instead of Java:
+
+```
+tripwire-runs/<run>/exports/vitest/
+  package.json
+  booking-access.test.mjs
+```
+
+Run it with `npm install && npm test`. The rules are the same as the Java form: the address comes from `TRIPWIRE_BASE_URI`, redirects are not followed, secrets are read from the environment, a check whose value is not set is skipped, and a check written for a bug fails until the bug is fixed.
+
+An agent can ask for either form with `format: "vitest"` or `format: "rest-assured"`. Without it, Java projects get REST Assured and everything else gets Vitest.
+
+Tripwire writes the Vitest files. It does not run them yet: Vitest is not one of Tripwire's own packages.
+
+## Keeping the engines current
+
+These engines release often. Tripwire pins exact versions so a run today and a run next month use the same tools, and gives you a command that says when a pin is worth moving:
+
+```bash
+pnpm tripwire engines updates
+```
+
+```
+Engine              Pinned    Newest    Released      What to do
+Playwright          1.65.0    1.65.1    10 days ago   wait: 1.65.1 came out 10 days ago. Wait until it is 14 days old, then update.
+REST Assured        5.5.7     5.5.7     312 days ago  up to date: 6.3.0 also exists, but this pin is held: the 5 line still runs on Java 8; newer lines need Java 17.
+Maven Surefire      3.5.5     3.6.1     32 days ago   update: 3.6.1 is ready to try. Change the pin in SUREFIRE_VERSION ...
+```
+
+- **It only reads.** It asks npm and Maven Central for version lists. Only package names are sent. Nothing is installed or changed.
+- **Wait** means a newer release exists but is younger than 14 days (`--min-age` changes that). New releases sometimes get pulled or fixed in their first days, so Tripwire lets them settle.
+- **Update** tells you which pin to change. Then run `pnpm test` and `pnpm tripwire engines`: the tests drive real Selenium and real Maven, so a release that breaks something shows up there.
+- **Held** pins stay on a major version on purpose, and the reason is printed.
+- On GitHub, `.github/dependabot.yml` opens a weekly pull request for the npm packages with the same 14-day wait, and CI runs the tests on it.
+
 ## Limits
 
 - **Claude Code mode has no second engine yet.** Its sub-agents drive one shared Playwright browser. They repeat the steps a second time there instead.
 - **The second engine uses Chrome only.** Firefox and WebKit are covered by Playwright through the Cross browser agent.
 - **Selenium finds elements with its own small finder**, written separately from Playwright's. It covers roles, labels, text, placeholders, test ids and CSS. An unusual custom control it cannot find shows up as a disagreement, which a person then looks at.
+- **Vitest tests are written, not run by Tripwire.** They use the same built-in `fetch` as Tripwire's own client, so even when run they check the test files; they are not an independent second engine the way REST Assured is.
 - **Without Java and Maven the tests are written, not run.** `pnpm tripwire engines` says which one is missing.
 - **REST Assured checks status codes and body text.** It does not compare full response bodies or timings.
 - **Checks that need a sign-in are skipped inside a run**, because secrets are kept away from the Java process. Run them yourself with `tripwire engines test --env NAME`.

@@ -21,7 +21,8 @@ export { BrowserSession, browserTools, locate, TargetSchema, hostResolverRules, 
 export { layoutCheck, type LayoutIssue, type LayoutResult } from "./tools/layout.ts";
 export { startEgressProxy, type EgressProxy, type EgressKind } from "./tools/egress.ts";
 export { secondEngineTools, replayWithSelenium, secondEngineStatus, ReplayStepSchema, SELENIUM_VERSION, type ReplayStep, type ReplayResult } from "./tools/second-engine.ts";
-export { engineTools, detectStack, toolchain, canRunJava, pickEngines, renderRestAssured, writeRestAssured, methodNames, className, runRestAssured, readSurefire, restAssuredStatus, compareApiRun, ApiCheckSchema, REST_ASSURED_VERSION, REST_ASSURED_POM, type EnginePick, type Stack, type ApiCheck, type Toolchain, type ApiTestRun, type ApiTestResult } from "./engines.ts";
+export { checkUpdates, pinnedEngines, compareVersions, type PinnedEngine, type UpdateRow, type UpdateState } from "./updates.ts";
+export { engineTools, detectStack, toolchain, canRunJava, pickEngines, renderRestAssured, writeRestAssured, methodNames, className, runRestAssured, readSurefire, restAssuredStatus, compareApiRun, renderVitest, writeVitest, testTitles, VITEST_VERSION, JUNIT_VERSION, SUREFIRE_VERSION, ApiCheckSchema, REST_ASSURED_VERSION, REST_ASSURED_POM, type EnginePick, type Stack, type ApiCheck, type Toolchain, type ApiTestRun, type ApiTestResult } from "./engines.ts";
 export { netTools, apiRequest, crawlSite, lighthouseAudit } from "./tools/net.ts";
 export { boardTools } from "./tools/board.ts";
 

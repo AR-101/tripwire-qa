@@ -374,10 +374,24 @@ async function main() {
     return out(p.bool.json ? { ok: !checks.some((c) => c.status === "fail"), checks } : printChecks(checks));
   }
   if (cmd === "engines") {
-    const p = parseArgs(argv.slice(1), { bool: ["json"], list: ["env"] }, "engines");
+    const p = parseArgs(argv.slice(1), { bool: ["json"], list: ["env"], value: ["min-age"] }, "engines");
     const core = await import("@tripwire/core");
     if (p.pos[0] === "test") return apiTests(core, p);
-    if (p.pos.length) throw new UsageError(`tripwire engines ${p.pos[0]}: the only subcommand is "test".`);
+    if (p.pos[0] === "updates") {
+      const minAgeDays = numberOpt(p, "min-age", { min: 0, int: true });
+      say("asking npm and Maven Central for the newest releases...");
+      const rows = await core.checkUpdates({ minAgeDays });
+      if (p.bool.json) return out(rows.map(({ name, job, pinned, latest, newerMajor, ageDays, state, advice, where, notes }) => ({ name, job, pinned, latest, newerMajor, ageDays, state, advice, where, notes })));
+      const label = { current: "up to date", wait: "wait", update: "update", unknown: "unknown" } as const;
+      return out([
+        `${pad("Engine", 20)}${pad("Pinned", 10)}${pad("Newest", 10)}${pad("Released", 14)}What to do`,
+        ...rows.map((r) => `${pad(r.name, 20)}${pad(r.pinned, 10)}${pad(r.latest ?? "?", 10)}${pad(r.ageDays === undefined ? "?" : `${r.ageDays} days ago`, 14)}${label[r.state]}${r.state === "current" && !r.newerMajor ? "" : `: ${r.advice.replace(/^Up to date\. /, "")}`}`),
+        "",
+        "Nothing was changed. An update is a pin change you review and test.",
+        ...rows.filter((r) => r.state === "update" || r.state === "wait").map((r) => `  ${r.name} release notes: ${r.notes}`),
+      ].join("\n"));
+    }
+    if (p.pos.length) throw new UsageError(`tripwire engines ${p.pos[0]}: the subcommands are "test" and "updates".`);
     let cfg: import("@tripwire/core").TripwireConfig | undefined;
     try { cfg = await core.loadConfig(core.findRoot()); } catch { /* no project here: report the machine only */ }
     const tools = core.toolchain();
