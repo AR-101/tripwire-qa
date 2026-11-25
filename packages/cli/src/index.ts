@@ -494,7 +494,7 @@ async function main() {
       if (r.verdict !== "Ready") process.exitCode = 1;
       if (p.bool.json) return out({ ...r, dir: rel(root, r.dir) });
       return out([
-        `${r.verdict}: ${r.findings.filter((f) => f.type === "bug").length} problems (${r.counts.High} High, ${r.counts.Medium} Medium, ${r.counts.Low} Low)`,
+        `${r.verdict}: ${r.findings.filter((f) => f.type === "bug").length} problem${r.findings.filter((f) => f.type === "bug").length === 1 ? "" : "s"} (${r.counts.High} High, ${r.counts.Medium} Medium, ${r.counts.Low} Low)`,
         `${r.pages.length} pages opened, ${r.linksTested} links tested, ${r.seconds}s. No AI model was used.`,
         "",
         ...r.findings.map((f) => `${pad(f.id, 6)} ${pad(f.severity ?? "", 8)} ${f.title}`),

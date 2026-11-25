@@ -96,10 +96,10 @@ export async function siteCheck(o: SiteCheckOptions): Promise<SiteCheckResult> {
   // looks like, so "the page is not there" is judged by content, not only by the status code.
   let softMiss: string | undefined;
   try { const probe = await get(`${origin}/tripwire-check-missing-${Date.now()}.html`); if (probe.status === 200 && probe.html) softMiss = sig(probe.html); } catch { /* no probe, status codes only */ }
-  const home = await get(start).catch(() => undefined);
-  // When the server's answer for an unknown address IS the home page, the home page's own addresses are not dead links.
+  // A server may answer unknown addresses with its home page. The home page's own addresses (/, /index.html, the
+  // start page) are then never dead links, even when "/" and "/index.html" differ by a byte or two.
   const isHome = (url: string) => /^\/(index\.html?)?$/i.test(new URL(url).pathname) || rel(url) === rel(start);
-  const missing = (r: { status: number; html: string }, url: string) => r.status >= 400 || (!!softMiss && !!r.html && sig(r.html) === softMiss && !(home && sig(home.html) === softMiss && isHome(url)));
+  const missing = (r: { status: number; html: string }, url: string) => r.status >= 400 || (!!softMiss && !!r.html && sig(r.html) === softMiss && !isHome(url));
 
   const session = new BrowserSession({ agentId: "check", runDir: run.dir, guard: run.guard, rate: run.rate, kill: run.kill });
   const pages: SiteCheckResult["pages"] = [];

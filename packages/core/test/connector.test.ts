@@ -23,7 +23,9 @@ function site(mode: "strict" | "soft") {
   return createServer((req, res) => {
     const path = (req.url ?? "/").split("?")[0];
     if (path === "/ok.png") { res.writeHead(200, { "content-type": "image/png" }); return res.end(PNG); }
-    if (path === "/" || path === "/index.html") { res.writeHead(200, { "content-type": "text/html" }); return res.end(HOME); }
+    // Like a dev server: "/" is served with a small extra the fallback copy does not have.
+    if (path === "/") { res.writeHead(200, { "content-type": "text/html" }); return res.end(`${HOME}<!-- served for / -->`); }
+    if (path === "/index.html") { res.writeHead(200, { "content-type": "text/html" }); return res.end(HOME); }
     if (path === "/about.html") { res.writeHead(200, { "content-type": "text/html" }); return res.end(ABOUT); }
     if (mode === "soft") { res.writeHead(200, { "content-type": "text/html" }); return res.end(HOME); }
     res.writeHead(404, { "content-type": "text/plain" }); res.end("not found");
