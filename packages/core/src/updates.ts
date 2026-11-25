@@ -6,13 +6,14 @@
 import { createRequire } from "node:module";
 import { SELENIUM_VERSION } from "./tools/second-engine.ts";
 import { REST_ASSURED_VERSION, JUNIT_VERSION, SUREFIRE_VERSION, VITEST_VERSION } from "./engines.ts";
+import { ZEROSEC_TESTED } from "./security/zerosec.ts";
 
 export interface PinnedEngine {
   name: string;
   /** What Tripwire uses it for. */
   job: string;
-  source: "npm" | "maven";
-  /** npm package name, or group:artifact on Maven Central. */
+  source: "npm" | "maven" | "github";
+  /** npm package name, group:artifact on Maven Central, or owner/repo on GitHub (its releases). */
   id: string;
   pinned: string;
   /** Where the pin lives, for whoever makes the change. */
@@ -34,6 +35,7 @@ export function pinnedEngines(): PinnedEngine[] {
     { name: "JUnit", job: "runs the Java tests", source: "maven", id: "org.junit.jupiter:junit-jupiter", pinned: JUNIT_VERSION, where: "JUNIT_VERSION in packages/core/src/engines.ts", notes: "https://github.com/junit-team/junit-framework/releases", hold: "the 5 line still runs on Java 8; newer lines need Java 17" },
     { name: "Maven Surefire", job: "reports the Java results", source: "maven", id: "org.apache.maven.plugins:maven-surefire-plugin", pinned: SUREFIRE_VERSION, where: "SUREFIRE_VERSION in packages/core/src/engines.ts", notes: "https://github.com/apache/maven-surefire/releases" },
     { name: "Vitest", job: "runs API checks as JavaScript tests", source: "npm", id: "vitest", pinned: VITEST_VERSION, where: "packages/core/package.json and VITEST_VERSION in packages/core/src/engines.ts", notes: "https://github.com/vitest-dev/vitest/releases" },
+    { name: "0security", job: "optional security engine: AI tool config, model files, dependencies", source: "github", id: "0sec-labs/0security", pinned: ZEROSEC_TESTED, where: "ZEROSEC_TESTED in packages/core/src/security/zerosec.ts (the version Tripwire was tested with; people install it themselves)", notes: "https://github.com/0sec-labs/0security/releases" },
   ];
 }
 
@@ -95,6 +97,15 @@ async function latestOnMaven(e: PinnedEngine, get: Fetch, signal: AbortSignal): 
   return { version, at, newerMajor };
 }
 
+async function latestOnGitHub(e: PinnedEngine, get: Fetch, signal: AbortSignal): Promise<Found> {
+  const res = await get(`https://api.github.com/repos/${e.id}/releases/latest`, { signal });
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+  const doc = JSON.parse(await res.text()) as { tag_name?: string; published_at?: string; prerelease?: boolean; draft?: boolean };
+  const version = doc.tag_name?.replace(/^v/, "");
+  if (!version || doc.draft || doc.prerelease) throw new Error("GitHub listed no stable release");
+  return { version, at: doc.published_at ? new Date(doc.published_at) : undefined };
+}
+
 /** One row per engine: what is pinned, what is newest, how old that release is, and what to do. */
 export async function checkUpdates(o: UpdateOptions = {}): Promise<UpdateRow[]> {
   const get = o.fetch ?? (fetch as unknown as Fetch);
@@ -102,7 +113,7 @@ export async function checkUpdates(o: UpdateOptions = {}): Promise<UpdateRow[]> 
   const minAge = o.minAgeDays ?? 14;
   return Promise.all((o.engines ?? pinnedEngines()).map(async (e): Promise<UpdateRow> => {
     try {
-      const { version, at, newerMajor } = await (e.source === "npm" ? latestOnNpm : latestOnMaven)(e, get, AbortSignal.timeout(o.timeoutMs ?? 20_000));
+      const { version, at, newerMajor } = await ({ npm: latestOnNpm, maven: latestOnMaven, github: latestOnGitHub }[e.source])(e, get, AbortSignal.timeout(o.timeoutMs ?? 20_000));
       const held = newerMajor ? ` ${newerMajor} also exists, but this pin is held: ${e.hold}.` : "";
       const ageDays = at && !Number.isNaN(at.getTime()) ? Math.floor((now.getTime() - at.getTime()) / 86_400_000) : undefined;
       if (!STABLE.test(e.pinned) || !STABLE.test(version)) return { ...e, latest: version, ageDays, state: "unknown", advice: "Could not compare the versions. Look at the release notes." };

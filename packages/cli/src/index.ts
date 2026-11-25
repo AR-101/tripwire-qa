@@ -420,6 +420,11 @@ async function main() {
         selenium: { ready: selenium.ok, detail: selenium.ok ? selenium.detail : `not ready: ${selenium.detail}` },
         restAssured: { ready: restAssured.ok, detail: restAssured.ok ? restAssured.detail : `not ready: ${restAssured.detail}` },
         vitest: { ready: vitest.ok, detail: vitest.ok ? vitest.detail : `not ready: ${vitest.detail}` },
+        zerosec: (() => {
+          const z = core.zeroSec();
+          const names: Record<string, string> = { "agent-config": "AI tool config", "scan-models": "model files", check: "dependencies" };
+          return { ready: !!z, detail: z ? `${z.version}: ${z.checks.filter((c) => c in names).map((c) => names[c]).join(", ")} (${z.bin.split("\\").join("/")})` : `not installed, optional. ${core.zeroInstallHint()}` };
+        })(),
       },
       project: { stack: stack.length ? stack : "no repository linked (repo in tripwire.config.ts)", secondEngine: cfg?.secondEngine === false ? "off in the config" : "on" },
       picks: { browser: ui, api },
@@ -431,6 +436,7 @@ async function main() {
       `Selenium WebDriver  ${mark(report.engines.selenium.ready)} ${report.engines.selenium.detail}`,
       `REST Assured        ${mark(report.engines.restAssured.ready)} ${report.engines.restAssured.detail}`,
       `Vitest              ${mark(report.engines.vitest.ready)} ${report.engines.vitest.detail}`,
+      `0security           ${mark(report.engines.zerosec.ready)} ${report.engines.zerosec.detail}`,
       "",
       `Browser checks: ${ui.primary}${ui.second ? `, re-checked by ${ui.second}` : ""}`,
       ...ui.why.map((w) => `  ${w}`),
@@ -518,6 +524,36 @@ async function main() {
         "",
         `Run folder: ${rel(root, r.dir)}`,
         ...(r.findings.some((f) => f.type === "bug") ? ["Next: `tripwire fix-prompt` gives you the bugs as a message to paste into your AI coding tool. `tripwire report` builds the report."] : []),
+      ].join("\n"));
+    }
+    case "security": {
+      const p = parseArgs(all, { bool: ["json", "deps", "no-0security"], value: ["import", "sarif"] }, "security");
+      const core = await import("@tripwire/core");
+      if (p.val.import) {
+        const file = resolve(p.val.import);
+        if (!existsSync(file)) throw new UsageError(`--import ${file}: that file does not exist.`);
+        const r = core.importSarif({ root, cfg, file });
+        if (p.bool.json) return out({ ...r, dir: rel(root, r.dir) });
+        return out([`Imported ${r.imported} finding${r.imported === 1 ? "" : "s"} (${r.counts.Critical} Critical, ${r.counts.High} High, ${r.counts.Medium} Medium, ${r.counts.Low} Low). Tripwire did not re-test them.`, `Run folder: ${rel(root, r.dir)}`].join("\n"));
+      }
+      const folder = resolve(p.pos[0] ?? root);
+      if (!existsSync(folder)) throw new UsageError(`${folder} does not exist.`);
+      const r = await core.securityCheck({ root, cfg, folder, dependencies: p.bool.deps, zerosec: !p.bool["no-0security"], version: VERSION, onProgress: say });
+      if (p.val.sarif) { writeFileSync(resolve(p.val.sarif), readFileSync(join(r.dir, "evidence", "security-ai-tools.sarif"))); say(`wrote ${p.val.sarif}`); }
+      if (r.verdict !== "Ready") process.exitCode = 1;
+      if (p.bool.json) return out({ ...r, dir: rel(root, r.dir) });
+      const z = r.engines.zerosec;
+      return out([
+        `${r.verdict}: ${r.counts.Critical} Critical, ${r.counts.High} High, ${r.counts.Medium} Medium, ${r.counts.Low} Low`,
+        `${r.engines.tripwire.files} AI tool file${r.engines.tripwire.files === 1 ? "" : "s"} read${z ? `, 0security ${z.version} ran ${z.ran.length ? z.ran.join(", ") : "nothing it could add"}${z.agreed ? ` and agreed on ${z.agreed}` : ""}` : ""}, ${r.seconds}s. No AI model was used.`,
+        "",
+        ...r.findings.map((f) => `${pad(f.id, 6)} ${pad(f.severity ?? "", 8)} ${f.title}${f.page ? `  (${f.page})` : ""}`),
+        ...(r.findings.length ? [""] : []),
+        "Not checked:",
+        ...r.notChecked.map((n) => `  ${n}`),
+        "",
+        `Run folder: ${rel(root, r.dir)}`,
+        ...(r.findings.some((f) => f.type === "bug") ? ["Next: `tripwire fix-prompt` gives you the findings as a message for your AI coding tool."] : []),
       ].join("\n"));
     }
     case "fix-prompt": {

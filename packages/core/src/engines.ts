@@ -331,7 +331,7 @@ export function readSurefire(projectDir: string, cls: string): ApiTestResult[] {
 
 // Only what Java and Maven need. Model keys and everything else in this process's environment stay out,
 // so a generated test can never read one and send it to the target.
-const PASS_ENV = ["PATH", "Path", "PATHEXT", "SystemRoot", "SYSTEMROOT", "windir", "ComSpec", "TEMP", "TMP", "TMPDIR", "USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "ProgramFiles", "ProgramData", "LANG", "LC_ALL", "MAVEN_OPTS", "MAVEN_ARGS", "http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "no_proxy"];
+export const PASS_ENV = ["PATH", "Path", "PATHEXT", "SystemRoot", "SYSTEMROOT", "windir", "ComSpec", "TEMP", "TMP", "TMPDIR", "USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "ProgramFiles", "ProgramData", "LANG", "LC_ALL", "MAVEN_OPTS", "MAVEN_ARGS", "http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "no_proxy"];
 let queue: Promise<unknown> = Promise.resolve();
 
 export interface RunApiTestsInput {

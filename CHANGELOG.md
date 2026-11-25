@@ -19,7 +19,7 @@ All notable changes to Tripwire QA are recorded here. The format follows
   Claude Code's or Cursor's settings without touching other servers, and says what to ask
   your tool to see it worked. The dashboard has the same steps under Settings, Connections.
 - `tripwire mcp serve`: Tripwire as an MCP connector for Claude Code, Cursor and other tools
-  that speak MCP, with nine tools. `tripwire mcp config` prints the settings to paste.
+  that speak MCP, with ten tools. `tripwire mcp config` prints the settings to paste.
 - Tripwire as a Claude Code plugin (`plugin/`, listed by `.claude-plugin/marketplace.json`):
   it shows in the plugin list with an on and off switch. The first start installs Tripwire
   into the plugin's data folder while answering "still setting up", then hands over to the
@@ -27,6 +27,21 @@ All notable changes to Tripwire QA are recorded here. The format follows
 - `tripwire_setup`: the connector now starts in a project that has no `tripwire.config.ts`,
   says so, and can write the starter config for an address on this computer. It never
   changes an existing config and refuses addresses on the internet.
+
+**Security check of the project folder**
+- `tripwire security [folder]`: checks the files AI coding tools read (CLAUDE.md, AGENTS.md,
+  `.mcp.json`, Cursor, Windsurf, Copilot, Gemini and Codex settings, hooks, skills) for hidden
+  text, launchers that download whatever is newest, keys written into settings, permissions
+  that let a tool run anything, hooks that run network commands, and plain http servers. By
+  code alone, nothing leaves the computer.
+- 0security as an optional second engine, found when installed and never downloaded by
+  Tripwire. It checks model files that run code when loaded and, with `--deps`, known
+  advisories in dependencies (this sends package names to the public OSV database). It runs
+  with no keys, no usage reporting and no update check.
+- SARIF in and out: `--sarif FILE` writes the findings for GitHub code scanning, and
+  `--import FILE` brings another scanner's SARIF onto the board as a run.
+- `tripwire_check_security` in the connector and the `/tripwire:security` skill in the plugin.
+- `tripwire engines` lists 0security, and `tripwire engines updates` watches its releases.
 
 **Testing engines**
 - A second engine. Selenium WebDriver replays key results in a separate browser driver:

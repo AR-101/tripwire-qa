@@ -29,7 +29,7 @@ test("plugin files: the manifest, the marketplace entry and the skills agree", (
   assert.equal(entry.source, "./plugin");
   assert.equal(entry.version, plugin.version);
   assert.deepEqual(plugin.mcpServers.tripwire.args, ["${CLAUDE_PLUGIN_ROOT}/launch.mjs"]);
-  for (const skill of ["check", "fix"]) {
+  for (const skill of ["check", "fix", "security"]) {
     const text = readFileSync(join(PLUGIN, "skills", skill, "SKILL.md"), "utf8");
     assert.match(text, new RegExp(`^---\\nname: ${skill}\\ndescription: .+\\n---`));
     assert.ok(!text.includes("—"), `${skill}: no em dashes`);

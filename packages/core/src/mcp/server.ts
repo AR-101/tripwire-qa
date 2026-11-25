@@ -13,11 +13,12 @@ import { checkUrl, findRoot, loadConfig } from "../config.ts";
 import { targetOrigin, writeStarter } from "../init.ts";
 import { Guard, KillSwitch, RateLimiter, Vault } from "../safety.ts";
 import { siteCheck } from "../sitecheck.ts";
+import { securityCheck } from "../security/check.ts";
 import { fixableBugs, fixPrompt } from "../fixprompt.ts";
 import { buildReport } from "../reporting.ts";
 import { listJourneys, replayJourney, saveJourneyResult } from "../journeys.ts";
 
-export const CONNECTOR_TOOLS = ["tripwire_status", "tripwire_check_site", "tripwire_list_runs", "tripwire_list_bugs", "tripwire_get_bug", "tripwire_fix_prompt", "tripwire_report", "tripwire_replay_journeys", "tripwire_setup"] as const;
+export const CONNECTOR_TOOLS = ["tripwire_status", "tripwire_check_site", "tripwire_list_runs", "tripwire_list_bugs", "tripwire_get_bug", "tripwire_fix_prompt", "tripwire_report", "tripwire_replay_journeys", "tripwire_setup", "tripwire_check_security"] as const;
 
 const RUN_ID = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}$/;
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
@@ -60,6 +61,20 @@ export function connectorHandlers(root: string, cfg: TripwireConfig) {
           pagesOpened: r.pages.length, linksTested: r.linksTested, counts: r.counts,
           findings: r.findings, notChecked: r.notChecked,
           next: r.findings.some((f) => f.type === "bug") ? "Call tripwire_fix_prompt for this run to get the bugs with steps, evidence and what to change, then fix them in the code." : "Nothing to fix from this check.",
+        };
+      } finally { busy = false; }
+    },
+
+    // Only the project folder: an AI tool cannot point it at other folders on the computer.
+    checkSecurity: async (i: { dependencies?: boolean }) => {
+      if (busy) throw new Error("A check is already running. Wait for it to finish.");
+      busy = true;
+      try {
+        const r = await securityCheck({ root, cfg, dependencies: i.dependencies === true });
+        return {
+          runId: r.runId, folder: r.folder, verdict: r.verdict, seconds: r.seconds, counts: r.counts, engines: r.engines,
+          findings: r.findings, notChecked: r.notChecked,
+          next: r.findings.some((f) => f.type === "bug") ? "Call tripwire_fix_prompt for this run to get each finding with its file, line and what to change. Ask the person before changing settings or removing hooks: they may be there on purpose." : "Nothing to fix from this check.",
         };
       } finally { busy = false; }
     },
@@ -186,6 +201,7 @@ async function serve(get: () => Promise<Handlers>, version: string, status: () =
     status,
     checkSite: async (i: Parameters<Handlers["checkSite"]>[0]) => (await get()).checkSite(i),
     listRuns: async (i: Parameters<Handlers["listRuns"]>[0]) => (await get()).listRuns(i),
+    checkSecurity: async (i: Parameters<Handlers["checkSecurity"]>[0]) => (await get()).checkSecurity(i),
     listBugs: async (i: Parameters<Handlers["listBugs"]>[0]) => (await get()).listBugs(i),
     getBug: async (i: Parameters<Handlers["getBug"]>[0]) => (await get()).getBug(i),
     fixPrompt: async (i: Parameters<Handlers["fixPrompt"]>[0]) => (await get()).fixPrompt(i),
@@ -199,6 +215,10 @@ async function serve(get: () => Promise<Handlers>, version: string, status: () =
     description: "Quick check of a site by code alone (no AI model, no cost): opens pages in a real browser and finds pages that do not load, links that lead nowhere, images that do not show, serious accessibility problems and controls that cannot be reached on a phone. Takes one to three minutes. Returns a run id and the findings. The address must be one of the project's allowed targets.",
     inputSchema: { url: z.string().optional().describe("where to start; the project's first target when left out"), maxPages: z.number().int().min(1).max(40).optional().describe("pages to open in the browser, default 8"), phone: z.boolean().optional().describe("also check the phone layout, default true") },
   }, wrap(h.checkSite));
+  server.registerTool("tripwire_check_security", {
+    description: "Security check of the project folder by code alone (no AI model, no cost). Reads the files AI coding tools trust (instructions, rules, MCP servers, settings, hooks, skills) and finds what could steer or weaken them: hidden characters, planted instructions, unpinned MCP servers, keys in settings, settings that skip permission prompts, hooks that download and run code. With 0security installed it also checks model files, and, only when dependencies is true, looks dependencies up for known advisories. Returns a run id and the findings.",
+    inputSchema: { dependencies: z.boolean().optional().describe("also look the project's dependencies up for known advisories. This sends package names and versions to api.osv.dev, so ask the person first. Default false") },
+  }, wrap(h.checkSecurity));
   server.registerTool("tripwire_list_runs", { description: "Recent Tripwire runs with their verdict and bug count, newest first.", inputSchema: { limit: z.number().int().min(1).max(50).optional() } }, wrap(h.listRuns));
   server.registerTool("tripwire_list_bugs", { description: "The confirmed bugs of a run (id, severity, title, page), plus items that need a person to decide.", inputSchema: run }, wrap(h.listBugs));
   server.registerTool("tripwire_get_bug", { description: "One bug in full: steps to reproduce, expected, actual, the Fix Guide and the evidence files.", inputSchema: { id: z.string().describe("finding id, for example F-002"), ...run } }, wrap(h.getBug));

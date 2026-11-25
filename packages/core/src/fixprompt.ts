@@ -52,7 +52,9 @@ export function fixPrompt(dir: string, o: FixPromptOptions = {}): { prompt: stri
   const prompt = [
     `A QA run found ${bugs.length} bug${bugs.length === 1 ? "" : "s"} in this project${meta.project ? ` (${meta.project})` : ""}. Please fix ${bugs.length === 1 ? "it" : "them"}.`,
     "",
-    `The run tested ${meta.target ?? "the site"}. Addresses below are paths on that site: find the matching source files in this codebase.`,
+    meta.kind === "security"
+      ? `The run read the project folder ${meta.target ?? ""}. Each "Page" below is a file in that folder, with a line number where there is one. When you are done, run \`tripwire security\` again to check.`
+      : `The run tested ${meta.target ?? "the site"}. Addresses below are paths on that site: find the matching source files in this codebase.`,
     "",
     "How to work:",
     "- Take the bugs in the order given (most serious first).",

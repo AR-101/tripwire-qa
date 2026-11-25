@@ -19,6 +19,7 @@ Get going
 Test (App mode: keys come from .env; Claude Code mode needs none)
   connect                  connect Tripwire to Claude Code or Cursor in three steps, with a connection test
   check [URL]              a quick check by code alone, no AI model: dead links, broken images, accessibility, phone layout
+  security [FOLDER]        a security check of the project's AI tool files (and, with 0security, dependencies and model files)
   run                      the whole team: Lead, testers, Reviewer, report. Ctrl+C stops everything
   pr <number>              test a pull request (or --base B --head H, or --ci in a workflow)
   crowd                    simulated users with different personas try one goal; code counts who made it
@@ -157,6 +158,21 @@ const CHECK = `tripwire check [URL] [--max-pages 8] [--no-phone] [--json]
   It looks, it does not use the product: forms, sign-in and buying need a team run.
   Exits 1 when it finds problems, 2 when the address is not on the allowlist.`;
 
+const SECURITY = `tripwire security [FOLDER] [--deps] [--no-0security] [--sarif FILE] [--json]
+tripwire security --import FILE.sarif
+  A security check of a project folder by code alone: no AI model, no cost. It reads the files
+  AI coding tools trust and finds what could steer or weaken them:
+    hidden characters                    instructions to override rules or hide things
+    MCP servers with no fixed version    keys written into MCP settings
+    settings that skip permission prompts hooks that run or download commands
+    remote MCP servers over plain http   agent files that are symbolic links
+  With 0security installed it is also the second engine: its own config check where its version
+  has one, and model files that run code when loaded. --deps adds known advisories in your
+  dependencies; that sends package names and versions to api.osv.dev, so it is off by default.
+  --sarif writes Tripwire's findings as SARIF for GitHub code scanning.
+  --import puts any scanner's SARIF (ZAP, Nuclei, Semgrep, CodeQL, 0security...) on the board.
+  Exits 1 when it finds problems.`;
+
 const FIX_PROMPT = `tripwire fix-prompt [runId] [--finding F-001]... [--min-severity High] [--copy] [--json]
   The run's confirmed bugs as one message to paste into any AI coding tool that has your project
   open: each bug with its steps, expected, actual, where to look, how to retest and the evidence
@@ -284,6 +300,6 @@ export const COMMAND_HELP: Record<string, string> = {
   run: RUN, start: RUN, init: INIT, runs: RUNS, report: REPORT, pack: PACK,
   jira: JIRA, tickets: TICKETS, mcp: MCP, notify: NOTIFY, board: BOARD, collect: COLLECT, guard: GUARD,
   a11y: TOOLS, layout: TOOLS, http: TOOLS, crawl: TOOLS, lighthouse: TOOLS, net: TOOLS,
-  doctor: DOCTOR, accounts: ACCOUNTS, cards: CARDS, crowd: CROWD, browsers: BROWSERS, engines: ENGINES, journeys: JOURNEYS, check: CHECK, "fix-prompt": FIX_PROMPT, connect: CONNECT, providers: PROVIDERS, pr: `${PR_HELP}\n${EXIT_CODES}`,
+  doctor: DOCTOR, accounts: ACCOUNTS, cards: CARDS, crowd: CROWD, browsers: BROWSERS, engines: ENGINES, journeys: JOURNEYS, check: CHECK, security: SECURITY, "fix-prompt": FIX_PROMPT, connect: CONNECT, providers: PROVIDERS, pr: `${PR_HELP}\n${EXIT_CODES}`,
 };
 export const COMMANDS = Object.keys(COMMAND_HELP);

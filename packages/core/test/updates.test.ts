@@ -74,7 +74,7 @@ test("updates: Maven Central is read from its version list, skipping pre-release
 
 test("updates: every engine Tripwire pins is on the list with a real version", () => {
   const list = pinnedEngines();
-  assert.deepEqual(list.map((e) => e.name), ["Playwright", "Selenium WebDriver", "REST Assured", "JUnit", "Maven Surefire", "Vitest"]);
+  assert.deepEqual(list.map((e) => e.name), ["Playwright", "Selenium WebDriver", "REST Assured", "JUnit", "Maven Surefire", "Vitest", "0security"]);
   for (const e of list) assert.match(e.pinned, /^\d+\.\d+/, e.name);
 });
 

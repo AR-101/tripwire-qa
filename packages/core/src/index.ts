@@ -51,3 +51,7 @@ export * from "./arena/index.ts";
 export * from "./challenge.ts";
 export * from "./crowd.ts";
 export * from "./fix-arena.ts";
+export { securityCheck, importSarif, type SecurityCheckOptions, type SecurityCheckResult } from "./security/check.ts";
+export { checkAgentFiles, parseJsonc, type AgentFileFinding, type AgentFilesResult } from "./security/agentfiles.ts";
+export { readSarif, writeSarif, sarifSeverity, type SarifFinding } from "./security/sarif.ts";
+export { zeroSec, findZeroSec, zeroInstallHint, ZEROSEC_TESTED, type ZeroSec } from "./security/zerosec.ts";

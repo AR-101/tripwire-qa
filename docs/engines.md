@@ -185,6 +185,7 @@ Maven Surefire      3.5.5     3.6.1     32 days ago   update: 3.6.1 is ready to 
 - **Wait** means a newer release exists but is younger than 14 days (`--min-age` changes that). New releases sometimes get pulled or fixed in their first days, so Tripwire lets them settle.
 - **Update** tells you which pin to change. Then run `pnpm test` and `pnpm tripwire engines`: the tests drive real Selenium and real Maven, so a release that breaks something shows up there.
 - **Held** pins stay on a major version on purpose, and the reason is printed.
+- **0security** is checked against its GitHub releases. You install it yourself, so "update" here means: download the new release, check it against its `checksums.txt`, and put it next to the old one. See [Security check](security.md).
 - On GitHub, `.github/dependabot.yml` opens a weekly pull request for the npm packages with the same 14-day wait, and CI runs the tests on it.
 
 ## Limits

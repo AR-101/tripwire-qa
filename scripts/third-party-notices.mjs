@@ -85,6 +85,7 @@ out.push(
   "## Referenced, not included",
   "",
   "- REST Assured (Apache-2.0, https://github.com/rest-assured/rest-assured). Tripwire writes test files that use it. Its code is not in this repository; Maven fetches it when those tests run. Apache Maven (Apache-2.0) and a Java kit are tools you install yourself; Tripwire only starts them.",
+  "- 0security (MIT or Apache-2.0, https://github.com/0sec-labs/0security). An optional security engine you install yourself; Tripwire finds it and starts it for `tripwire security`. None of its code is in this repository, and its source-available `enterprise/` folder is not used. Its list of risks in AI tool settings files inspired the rules of Tripwire's own check, which were written separately.",
   "",
   "## Design inspiration",
   "",

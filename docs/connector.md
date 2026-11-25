@@ -26,7 +26,7 @@ What happens:
 
 1. **The first start installs Tripwire.** It downloads this repository, its parts and a test browser into the plugin's own data folder, about 560 MB. That takes a few minutes, once. While it runs, Tripwire answers "still setting up", and its tools appear on their own when it is done. No restart.
 2. **Your project gets set up the first time you use it.** If the folder you have open has no `tripwire.config.ts`, Claude asks which address to test and Tripwire writes the file. It only does that for an address on your computer (localhost or 127.0.0.1). An address on the internet is yours to allow: run `tripwire init --target <address>` in the project, or write the file by hand.
-3. **Two skills come with it.** `/tripwire:check` checks the site and says what is broken. `/tripwire:fix` fixes what was found and checks again.
+3. **Three skills come with it.** `/tripwire:check` checks the site and says what is broken. `/tripwire:fix` fixes what was found and checks again. `/tripwire:security` checks the project folder itself (see [Security check](security.md)).
 
 It needs Node 22.18 or newer and Git. If the first start fails, the status says why, and the full log is `install.log` in the plugin's data folder.
 
@@ -45,7 +45,7 @@ pnpm tripwire connect --project "the folder with your site's code"
 That one command does the setup and tells you what is left:
 
 ```
-Step 1 of 3, done: Connected in 2.9s. Project "My shop", 2 addresses it may test, 9 tools.
+Step 1 of 3, done: Connected in 2.9s. Project "My shop", 2 addresses it may test, 10 tools.
 Step 2 of 3, done: Created /path/to/my-shop/.mcp.json (Claude Code).
 Step 3 of 3, yours: Restart Claude Code in that folder. It asks once whether to allow the "tripwire" server from this project: say yes.
 
@@ -155,6 +155,7 @@ The tools your AI tool gets:
 | `tripwire_report` | Builds report.html and report.pdf |
 | `tripwire_replay_journeys` | Replays saved journeys to check nothing else broke |
 | `tripwire_setup` | First-time setup for a project with no config: allows one address on this computer |
+| `tripwire_check_security` | Checks the project folder's AI tool settings, and its dependencies if asked. See [Security check](security.md) |
 
 ## Safety
 
