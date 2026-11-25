@@ -19,6 +19,7 @@ Get going
   engines [test|updates]   which testing engines are ready; test runs exported API tests; updates lists newer releases
 
 Test (App mode: keys come from .env; Claude Code mode needs none)
+  connect                  connect Tripwire to Claude Code or Cursor in three steps, with a connection test
   check [URL]              a quick check by code alone, no AI model: dead links, broken images, accessibility, phone layout
   run                      the whole team: Lead, testers, Reviewer, report. Ctrl+C stops everything
   pr <number>              test a pull request (or --base B --head H, or --ci in a workflow)
@@ -359,6 +360,22 @@ tripwire fix-prompt [runId] [--finding F-001]... [--min-severity High] [--copy] 
   open: each bug with its steps, expected, actual, where to look, how to retest and the evidence
   files. --copy puts it on the clipboard. It asks for small fixes and for anything only you can
   supply (a missing image, real copy) to be listed, not invented.
+```
+
+### `connect`
+
+```text
+tripwire connect [--client claude|cursor] [--project DIR] [--check] [--remove] [--json]
+  Connects Tripwire to the AI tool you already use, in three steps:
+    1. tests the connection (starts the connector the way your tool will and asks it who it is)
+    2. adds Tripwire to that tool's settings file in your project folder
+       Claude Code: .mcp.json     Cursor: .cursor/mcp.json
+       Other servers in the file are not touched. A file that is not valid JSON is left alone.
+    3. tells you the one thing left for you to do, and what to ask your tool to see it worked
+  --project  the folder your AI tool opens (your site's code). This folder when left out.
+  --check    only test the connection; change nothing.
+  --remove   take Tripwire out of that settings file again.
+  Nothing is added if the test fails.
 ```
 
 ### `providers`

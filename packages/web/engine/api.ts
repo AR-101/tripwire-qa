@@ -4,9 +4,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ZodError } from "zod";
-import { browserEngines, ENGINES, fixPrompt, installHint, listCases } from "@tripwire/core";
+import { browserEngines, connectorConfig, CONNECT_CLIENTS, ENGINES, fixPrompt, installHint, listCases, verifyConnector } from "@tripwire/core";
 import { db } from "./db.ts";
-import { HttpError, ROOT, runDir } from "./paths.ts";
+import { HttpError, ROOT, runDir, WEB_DIR } from "./paths.ts";
 import { configAccounts, createProject, deleteProject, getProject, listProjects, publicProject, updateProject } from "./projects.ts";
 import { activeRuns, ask, branches, listRuns, prComment, readText, runDetail, startRun, stopRun, summarize, timeline } from "./runs.ts";
 import { ollamaModels, setKey, setModelDefaults, setOllamaUrl, setRunDefaults, view } from "./settings.ts";
@@ -151,6 +151,17 @@ route("PUT", "/api/settings/models", async (c) => { await setModelDefaults(await
 route("PUT", "/api/settings/run-defaults", async (c) => { await setRunDefaults(await c.body()); return view(); });
 
 // ----- connections: Jira and MCP servers (tickets and run summaries only) -----
+// Tripwire as a connector for the person's own AI tool: the settings to paste, and a real connection test.
+const CLI_ENTRY = join(WEB_DIR, "..", "cli", "src", "index.ts");
+route("GET", "/api/connector", () => ({
+  config: JSON.stringify(connectorConfig(ROOT, CLI_ENTRY), null, 2),
+  command: "pnpm tripwire connect",
+  clients: Object.entries(CONNECT_CLIENTS).map(([id, c]) => ({ id, name: c.name, file: c.file.replace(/\\/g, "/"), after: c.after })),
+}));
+route("POST", "/api/connector/check", async () => {
+  const r = await verifyConnector(ROOT, CLI_ENTRY);
+  return { connected: r.ok, reason: r.reason, project: r.project, targets: r.targets?.length ?? 0, tools: r.tools?.length ?? 0, seconds: Math.round(r.ms / 100) / 10 };
+});
 route("GET", "/api/integrations/jira", () => jiraView());
 route("GET", "/api/integrations/github", () => githubView());
 route("PUT", "/api/integrations/jira", async (c) => saveJira(await c.body()));

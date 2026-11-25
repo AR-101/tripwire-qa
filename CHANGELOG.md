@@ -15,6 +15,9 @@ All notable changes to Tripwire QA are recorded here. The format follows
   cannot be reached on a phone. Findings go on the board with evidence.
 - `tripwire fix-prompt [runId] [--copy]` and a Copy fix prompt button on the report page: the
   confirmed bugs as one message for any AI coding tool.
+- `tripwire connect`: onboarding in three steps. It tests the connection, adds Tripwire to
+  Claude Code's or Cursor's settings without touching other servers, and says what to ask
+  your tool to see it worked. The dashboard has the same steps under Settings, Connections.
 - `tripwire mcp serve`: Tripwire as an MCP connector for Claude Code, Cursor and other tools
   that speak MCP, with eight tools. `tripwire mcp config` prints the settings to paste.
 

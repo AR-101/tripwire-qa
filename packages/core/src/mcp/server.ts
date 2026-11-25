@@ -38,6 +38,8 @@ export function connectorHandlers(root: string, cfg: TripwireConfig) {
 
   return {
     status: async () => ({
+      connected: true,
+      message: `Tripwire is connected. Project "${cfg.name}", ${cfg.targets.length} address${cfg.targets.length === 1 ? "" : "es"} it may test. Try: "Use Tripwire to check the site."`,
       project: cfg.name,
       targets: cfg.targets.map((t) => ({ url: t.url, env: t.env })),
       note: "Tripwire only opens the targets listed here. To test another address, the owner adds it to targets in tripwire.config.ts.",
@@ -131,7 +133,7 @@ export async function serveConnector(root: string, cfg: TripwireConfig, version 
   };
   const run = { runId: z.string().optional().describe("a run id from tripwire_list_runs; the latest run when left out") };
 
-  server.registerTool("tripwire_status", { description: "Which project this Tripwire is set up for and which addresses it is allowed to test. Call this first.", inputSchema: {} }, wrap(h.status));
+  server.registerTool("tripwire_status", { description: "Whether Tripwire is connected, which project it is set up for and which addresses it is allowed to test. Call this first, and whenever the person asks if Tripwire is connected.", inputSchema: {} }, wrap(h.status));
   server.registerTool("tripwire_check_site", {
     description: "Quick check of a site by code alone (no AI model, no cost): opens pages in a real browser and finds pages that do not load, links that lead nowhere, images that do not show, serious accessibility problems and controls that cannot be reached on a phone. Takes one to three minutes. Returns a run id and the findings. The address must be one of the project's allowed targets.",
     inputSchema: { url: z.string().optional().describe("where to start; the project's first target when left out"), maxPages: z.number().int().min(1).max(40).optional().describe("pages to open in the browser, default 8"), phone: z.boolean().optional().describe("also check the phone layout, default true") },

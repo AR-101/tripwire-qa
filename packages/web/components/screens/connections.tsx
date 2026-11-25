@@ -4,7 +4,7 @@
 // env values are write-only and never come back to the browser.
 import * as React from "react";
 import Link from "next/link";
-import { Check, GitPullRequest, Loader2, Pencil, Plug, Plus, Save, Server, Ticket, Trash2, TriangleAlert, Wrench } from "lucide-react";
+import { Check, ClipboardCopy, GitPullRequest, Loader2, Pencil, Plug, PlugZap, Plus, Save, Server, Ticket, Trash2, TriangleAlert, Wrench } from "lucide-react";
 import type { JiraCheck, JiraView, McpServerSpec, McpServerView, McpToolsView } from "@/lib/types";
 import { api, useApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -368,6 +368,69 @@ function McpBlock() {
 
 // ---------- GitHub ----------
 
+// ---------- Your AI tool (Tripwire as a connector) ----------
+
+type ConnectorInfo = { config: string; command: string; clients: { id: string; name: string; file: string; after: string }[] };
+type ConnectorCheck = { connected: boolean; reason?: string; project?: string; targets: number; tools: number; seconds: number };
+
+function AiToolBlock() {
+  const toast = useToast();
+  const { data } = useApi<ConnectorInfo>("/api/connector");
+  const [client, setClient] = React.useState("claude");
+  const [busy, setBusy] = React.useState(false);
+  const [result, setResult] = React.useState<ConnectorCheck | null>(null);
+  const tool = data?.clients.find((c) => c.id === client) ?? data?.clients[0];
+  const test = async () => {
+    setBusy(true);
+    try { setResult(await api<ConnectorCheck>("/api/connector/check", { method: "POST", json: {} })); }
+    catch (e) { setResult({ connected: false, reason: (e as Error).message, targets: 0, tools: 0, seconds: 0 }); }
+    finally { setBusy(false); }
+  };
+  const copy = (text: string, what: string) => { void navigator.clipboard?.writeText(text).then(() => toast({ title: `${what} copied`, tone: "success" })); };
+  const steps: { title: string; body: React.ReactNode }[] = tool && data ? [
+    { title: "Test the connection", body: (
+      <div className="flex flex-wrap items-center gap-2">
+        <SpringButton size="sm" variant="secondary" disabled={busy} onClick={() => void test()}>{busy ? <Loader2 className="animate-spin" /> : <PlugZap />} {busy ? "Testing" : "Test connection"}</SpringButton>
+        {result ? (result.connected
+          ? <span className="text-[12.5px] text-pass">Works. Project &quot;{result.project}&quot;, {result.targets} address{result.targets === 1 ? "" : "es"} it may test, {result.tools} tools, in {result.seconds}s.</span>
+          : <span className="text-[12.5px] text-fail">Not working: {result.reason}</span>) : <span className="text-[12.5px] text-muted-foreground">Starts the connector the way your tool will. Opens no site.</span>}
+      </div>
+    ) },
+    { title: `Add Tripwire to ${tool.name}`, body: (
+      <div className="space-y-2">
+        <p className="text-[12.5px] text-muted-foreground">Easiest: run this in a terminal in the Tripwire folder. It writes the settings for you and leaves other servers alone.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="rounded-[8px] border border-border bg-secondary/60 px-2.5 py-1.5 text-[12.5px]" style={{ fontFamily: "var(--font-code)" }}>{data.command}{client === "claude" ? "" : ` --client ${client}`} --project &quot;your site&apos;s folder&quot;</code>
+          <Button size="sm" variant="ghost" onClick={() => copy(`${data.command}${client === "claude" ? "" : ` --client ${client}`}`, "Command")}><ClipboardCopy /> Copy</Button>
+        </div>
+        <p className="text-[12.5px] text-muted-foreground">Or paste this into <span style={{ fontFamily: "var(--font-code)" }}>{tool.file}</span> in your site&apos;s folder:</p>
+        <pre className="max-h-[190px] overflow-auto rounded-[10px] border border-border bg-secondary/60 p-3 text-[12px] leading-relaxed" style={{ fontFamily: "var(--font-code)" }}>{data.config}</pre>
+        <Button size="sm" variant="ghost" onClick={() => copy(data.config, "Settings")}><ClipboardCopy /> Copy settings</Button>
+      </div>
+    ) },
+    { title: "Check it from your tool", body: (
+      <p className="text-[12.5px] text-muted-foreground">{tool.after} Then ask it: <span className="text-foreground">&quot;Is Tripwire connected?&quot;</span> It should answer with your project name. After that, try <span className="text-foreground">&quot;Use Tripwire to check the site and fix what it finds.&quot;</span></p>
+    ) },
+  ] : [];
+  return (
+    <Block icon={<PlugZap />} title="Your AI tool"
+      badge={result?.connected ? <Badge tone="pass"><Check className="size-3" strokeWidth={3} /> Connection works</Badge> : null}
+      intro="Already use Claude Code or Cursor? Connect Tripwire to it. Your tool can then check a site and read the bugs itself, using the account you already have. Tripwire calls no AI model for this."
+      right={data ? <Segmented ariaLabel="Which AI tool" size="sm" value={client} onChange={setClient} options={data.clients.map((c) => ({ id: c.id, label: c.name }))} /> : null}>
+      {!data ? <Skeleton className="h-[120px] rounded-[14px]" /> : (
+        <ol className="space-y-4">
+          {steps.map((s, i) => (
+            <li key={s.title} className="flex gap-3">
+              <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border border-border bg-secondary text-[12px] font-medium">{i + 1}</span>
+              <div className="min-w-0 flex-1 space-y-1.5"><p className="text-[13.5px] font-medium">{s.title}</p>{s.body}</div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Block>
+  );
+}
+
 function GitHubBlock() {
   const { data } = useApi<{ tokenSet: boolean; source: string | null }>("/api/integrations/github");
   return (
@@ -381,6 +444,7 @@ function GitHubBlock() {
 export function ConnectionsBody() {
   return (
     <div className={cn("divide-y divide-border")}>
+      <AiToolBlock />
       <JiraBlock />
       <McpBlock />
       <GitHubBlock />

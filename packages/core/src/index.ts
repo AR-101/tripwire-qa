@@ -22,6 +22,7 @@ export { layoutCheck, type LayoutIssue, type LayoutResult } from "./tools/layout
 export { startEgressProxy, type EgressProxy, type EgressKind } from "./tools/egress.ts";
 export { secondEngineTools, replayWithSelenium, secondEngineStatus, ReplayStepSchema, SELENIUM_VERSION, type ReplayStep, type ReplayResult } from "./tools/second-engine.ts";
 export { JourneySchema, saveJourney, listJourneys, replayJourney, repairJourney, renderPlaywrightSpec, describeStep, saveJourneyResult, readJourneyResult, type JourneyLast, type Journey, type JourneyResult, type Repair } from "./journeys.ts";
+export { verifyConnector, installConnector, removeConnector, CONNECT_CLIENTS, type ConnectClient, type ConnectionCheck, type InstallResult } from "./mcp/connect.ts";
 export { serveConnector, connectorHandlers, connectorConfig, CONNECTOR_TOOLS } from "./mcp/server.ts";
 export { fixPrompt, fixableBugs, type FixPromptOptions } from "./fixprompt.ts";
 export { siteCheck, type SiteCheckOptions, type SiteCheckResult } from "./sitecheck.ts";

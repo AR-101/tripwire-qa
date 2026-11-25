@@ -484,6 +484,43 @@ async function main() {
   const all = argv.slice(1);
 
   switch (cmd) {
+    case "connect": {
+      const p = parseArgs(all, { bool: ["check", "remove", "json"], value: ["client", "project"] }, "connect");
+      const core = await import("@tripwire/core");
+      const { fileURLToPath } = await import("node:url");
+      const entry = fileURLToPath(import.meta.url);
+      const client = choiceOpt(p, "client", ["claude", "cursor"] as const, "claude")!;
+      const tool = core.CONNECT_CLIENTS[client];
+      const projectDir = resolve(p.val.project ?? root);
+      if (!existsSync(projectDir)) throw new UsageError(`--project ${projectDir}: that folder does not exist.`);
+      if (p.bool.remove) {
+        const r = core.removeConnector({ client, projectDir });
+        return out(p.bool.json ? r : r.removed ? `Removed Tripwire from ${r.file}. Restart ${tool.name} to finish.` : `Tripwire was not in ${r.file}. Nothing changed.`);
+      }
+      // Test first: there is no point adding a connector that cannot start.
+      say("testing the connection...");
+      const test = await core.verifyConnector(root, entry);
+      if (!test.ok) {
+        process.exitCode = 1;
+        if (p.bool.json) return out({ connected: false, reason: test.reason });
+        return out([`Not connected: ${test.reason}`, "", "Nothing was added. Run `pnpm tripwire doctor` to see what needs fixing, then try again."].join("\n"));
+      }
+      const tested = `Connected in ${(test.ms / 1000).toFixed(1)}s. Project "${test.project}", ${test.targets!.length} address${test.targets!.length === 1 ? "" : "es"} it may test, ${test.tools!.length} tools.`;
+      if (p.bool.check) return out(p.bool.json ? { connected: true, ...test } : [tested, ...test.targets!.map((t) => `  ${t.url} (${t.env})`)].join("\n"));
+      const r = core.installConnector({ client, projectDir, root, cliEntry: entry });
+      if (p.bool.json) return out({ connected: true, ...test, ...r });
+      const did = { created: "Created", added: "Added Tripwire to", updated: "Updated Tripwire in", "already set": "Tripwire was already in" }[r.change];
+      return out([
+        `Step 1 of 3, done: ${tested}`,
+        `Step 2 of 3, done: ${did} ${r.file} (${tool.name}).${r.change === "added" || r.change === "updated" ? " Other servers in that file were not touched." : ""}`,
+        `Step 3 of 3, yours: ${tool.after}`,
+        "",
+        `Then ask ${tool.name}: "Is Tripwire connected?"`,
+        `It should answer with your project name, "${test.project}". After that, try: "Use Tripwire to check the site and fix what it finds."`,
+        "",
+        "To undo: tripwire connect --remove" + (client === "claude" ? "" : ` --client ${client}`) + (p.val.project ? ` --project "${p.val.project}"` : ""),
+      ].join("\n"));
+    }
     case "check": {
       const p = parseArgs(all, { bool: ["json", "no-phone"], value: ["max-pages"] }, "check");
       const core = await import("@tripwire/core");

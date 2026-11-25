@@ -2,14 +2,14 @@
 // quick check on a small local site and reads back the bugs and the fix prompt. No model anywhere.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { siteCheck, fixPrompt, loadConfig, CONNECTOR_TOOLS, connectorConfig } from "../src/index.ts";
+import { siteCheck, fixPrompt, loadConfig, CONNECTOR_TOOLS, connectorConfig, installConnector, removeConnector, verifyConnector } from "../src/index.ts";
 
 // 1x1 PNG.
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -123,4 +123,51 @@ test("connector: an MCP client runs a check and reads the bugs and the fix promp
   } finally {
     await client.close();
   }
+});
+
+const CLI = fileURLToPath(new URL("../../cli/src/index.ts", import.meta.url));
+
+test("connect: the connection test passes for a real project and explains itself when it cannot start", { timeout: 120_000 }, async () => {
+  const root = project(strictUrl);
+  const ok = await verifyConnector(root, CLI);
+  assert.equal(ok.ok, true, ok.reason);
+  assert.equal(ok.project, "Connector test");
+  assert.equal(ok.targets!.length, 1);
+  assert.equal(ok.tools!.length, CONNECTOR_TOOLS.length);
+  // A folder with no tripwire.config.ts: the connector cannot start, and the reason says why.
+  const bad = await verifyConnector(mkdtempSync(join(tmpdir(), "tw-noconfig-")), CLI, 20_000);
+  assert.equal(bad.ok, false);
+  assert.ok(bad.reason && bad.reason.length > 5);
+});
+
+test("connect: adding Tripwire keeps the other servers, refuses a broken file, and can be undone", () => {
+  const root = project(strictUrl);
+  const site = mkdtempSync(join(tmpdir(), "tw-site-"));
+  const made = installConnector({ client: "claude", projectDir: site, root, cliEntry: CLI });
+  assert.equal(made.change, "created");
+  assert.equal(made.file, join(site, ".mcp.json"));
+  assert.equal(installConnector({ client: "claude", projectDir: site, root, cliEntry: CLI }).change, "already set");
+
+  // Cursor keeps its settings in .cursor/mcp.json; a server that is already there stays.
+  mkdirSync(join(site, ".cursor"));
+  writeFileSync(join(site, ".cursor", "mcp.json"), JSON.stringify({ mcpServers: { other: { command: "x" } }, note: "mine" }));
+  const added = installConnector({ client: "cursor", projectDir: site, root, cliEntry: CLI });
+  assert.equal(added.change, "added");
+  const doc = JSON.parse(readFileSync(join(site, ".cursor", "mcp.json"), "utf8"));
+  assert.deepEqual(Object.keys(doc.mcpServers).sort(), ["other", "tripwire"]);
+  assert.equal(doc.note, "mine");
+  assert.deepEqual(doc.mcpServers.tripwire.args.slice(1), ["mcp", "serve"]);
+
+  // A different Tripwire location updates the entry in place.
+  assert.equal(installConnector({ client: "cursor", projectDir: site, root: project(softUrl), cliEntry: CLI }).change, "updated");
+
+  // A settings file that is not valid JSON is left exactly as it was.
+  const broken = mkdtempSync(join(tmpdir(), "tw-broken-"));
+  writeFileSync(join(broken, ".mcp.json"), "{ not json");
+  assert.throws(() => installConnector({ client: "claude", projectDir: broken, root, cliEntry: CLI }), /not valid JSON, so it was left alone/);
+  assert.equal(readFileSync(join(broken, ".mcp.json"), "utf8"), "{ not json");
+
+  assert.deepEqual(removeConnector({ client: "cursor", projectDir: site }).removed, true);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(site, ".cursor", "mcp.json"), "utf8")).mcpServers), ["other"]);
+  assert.equal(removeConnector({ client: "cursor", projectDir: site }).removed, false);
 });

@@ -17,6 +17,7 @@ Get going
   engines [test|updates]   which testing engines are ready; test runs exported API tests; updates lists newer releases
 
 Test (App mode: keys come from .env; Claude Code mode needs none)
+  connect                  connect Tripwire to Claude Code or Cursor in three steps, with a connection test
   check [URL]              a quick check by code alone, no AI model: dead links, broken images, accessibility, phone layout
   run                      the whole team: Lead, testers, Reviewer, report. Ctrl+C stops everything
   pr <number>              test a pull request (or --base B --head H, or --ci in a workflow)
@@ -133,6 +134,18 @@ tripwire mcp serve
 
 tripwire mcp config
   Prints the snippet to paste into that tool's MCP settings, with this project's real paths.`;
+
+const CONNECT = `tripwire connect [--client claude|cursor] [--project DIR] [--check] [--remove] [--json]
+  Connects Tripwire to the AI tool you already use, in three steps:
+    1. tests the connection (starts the connector the way your tool will and asks it who it is)
+    2. adds Tripwire to that tool's settings file in your project folder
+       Claude Code: .mcp.json     Cursor: .cursor/mcp.json
+       Other servers in the file are not touched. A file that is not valid JSON is left alone.
+    3. tells you the one thing left for you to do, and what to ask your tool to see it worked
+  --project  the folder your AI tool opens (your site's code). This folder when left out.
+  --check    only test the connection; change nothing.
+  --remove   take Tripwire out of that settings file again.
+  Nothing is added if the test fails.`;
 
 const CHECK = `tripwire check [URL] [--max-pages 8] [--no-phone] [--json]
   A quick check by code alone: no AI model, no cost, the same answer every time. Opens pages in the
@@ -271,6 +284,6 @@ export const COMMAND_HELP: Record<string, string> = {
   run: RUN, start: RUN, init: INIT, runs: RUNS, report: REPORT, pack: PACK,
   jira: JIRA, tickets: TICKETS, mcp: MCP, notify: NOTIFY, board: BOARD, collect: COLLECT, guard: GUARD,
   a11y: TOOLS, layout: TOOLS, http: TOOLS, crawl: TOOLS, lighthouse: TOOLS, net: TOOLS,
-  doctor: DOCTOR, accounts: ACCOUNTS, cards: CARDS, crowd: CROWD, browsers: BROWSERS, engines: ENGINES, journeys: JOURNEYS, check: CHECK, "fix-prompt": FIX_PROMPT, providers: PROVIDERS, pr: `${PR_HELP}\n${EXIT_CODES}`,
+  doctor: DOCTOR, accounts: ACCOUNTS, cards: CARDS, crowd: CROWD, browsers: BROWSERS, engines: ENGINES, journeys: JOURNEYS, check: CHECK, "fix-prompt": FIX_PROMPT, connect: CONNECT, providers: PROVIDERS, pr: `${PR_HELP}\n${EXIT_CODES}`,
 };
 export const COMMANDS = Object.keys(COMMAND_HELP);

@@ -12,6 +12,38 @@ There are three pieces, and you can use any of them on their own.
 
 Tripwire does not call a model for any of this. Your own tool does the thinking, on the account you already have.
 
+## Connect in three steps
+
+```bash
+pnpm tripwire connect --project "the folder with your site's code"
+```
+
+That one command does the setup and tells you what is left:
+
+```
+Step 1 of 3, done: Connected in 2.9s. Project "My shop", 2 addresses it may test, 8 tools.
+Step 2 of 3, done: Created /path/to/my-shop/.mcp.json (Claude Code).
+Step 3 of 3, yours: Restart Claude Code in that folder. It asks once whether to allow the "tripwire" server from this project: say yes.
+
+Then ask Claude Code: "Is Tripwire connected?"
+It should answer with your project name, "My shop".
+```
+
+1. **It tests the connection first.** It starts the connector exactly the way your AI tool will and asks it who it is. If that fails, nothing is added and it tells you why.
+2. **It adds Tripwire to your tool's settings.** `.mcp.json` for Claude Code, `.cursor/mcp.json` with `--client cursor`. Other servers in the file are not touched, and a file that is not valid JSON is left alone.
+3. **You restart your tool and ask it "Is Tripwire connected?"** It answers with your project name and the addresses it may test. That is your proof it works.
+
+Prefer clicking? The dashboard has the same three steps under **Settings, Connections, Your AI tool**, with a Test connection button and the settings to copy.
+
+Useful extras:
+
+```bash
+pnpm tripwire connect --check        # only test, change nothing
+pnpm tripwire connect --remove --project "..."   # take Tripwire out again
+```
+
+If the test says "Not connected", run `pnpm tripwire doctor`. The usual causes are no `tripwire.config.ts` in the Tripwire folder, or an old Node (22.18 or newer is needed).
+
 ## Quick check
 
 ```bash
@@ -62,7 +94,7 @@ Only what Tripwire observed is in the prompt.
 
 MCP is the open standard AI tools use to connect to outside tools. Tripwire can run as an MCP server on your computer.
 
-Print the settings for this project:
+`tripwire connect` above writes these settings for you. To do it by hand, print them:
 
 ```bash
 pnpm tripwire mcp config
