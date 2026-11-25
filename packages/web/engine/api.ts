@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ZodError } from "zod";
-import { browserEngines, ENGINES, installHint, listCases } from "@tripwire/core";
+import { browserEngines, ENGINES, fixPrompt, installHint, listCases } from "@tripwire/core";
 import { db } from "./db.ts";
 import { HttpError, ROOT, runDir } from "./paths.ts";
 import { configAccounts, createProject, deleteProject, getProject, listProjects, publicProject, updateProject } from "./projects.ts";
@@ -85,6 +85,11 @@ route("GET", "/api/runs/:id/text/:rest*", (c) => {
 route("GET", "/api/runs/:id/files/:rest*", (c) => { serveRunFile(c.params[0], c.params[1], c.req, c.res); return STREAMING; });
 route("HEAD", "/api/runs/:id/files/:rest*", (c) => { serveRunFile(c.params[0], c.params[1], c.req, c.res); return STREAMING; });
 // ----- report, PDF and handoff pack -----
+route("GET", "/api/runs/:id/fix-prompt", (c) => {
+  const r = fixPrompt(runDir(c.params[0]));
+  if (!r.bugs) throw new HttpError(404, "This run has no confirmed bugs to fix.");
+  return r;
+});
 route("GET", "/api/runs/:id/report/status", (c) => reportStatus(c.params[0]));
 route("POST", "/api/runs/:id/report/build", async (c) => buildRunReport(c.params[0], { pdf: (await c.body())?.pdf !== false }));
 route("GET", "/api/runs/:id/report.pdf", async (c) => { await sendPdf(c.params[0], c.req, c.res); return STREAMING; });

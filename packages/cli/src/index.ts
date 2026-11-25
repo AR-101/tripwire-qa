@@ -484,6 +484,45 @@ async function main() {
   const all = argv.slice(1);
 
   switch (cmd) {
+    case "check": {
+      const p = parseArgs(all, { bool: ["json", "no-phone"], value: ["max-pages"] }, "check");
+      const core = await import("@tripwire/core");
+      const url = p.pos[0] ?? cfg.targets[0].url;
+      const allowed = checkUrl(url, cfg);
+      if (!allowed.allowed) { process.exitCode = 2; throw new Error(`BLOCKED: ${allowed.reason}`); }
+      const r = await core.siteCheck({ root, cfg, url, maxPages: numberOpt(p, "max-pages", { min: 1, max: 40, int: true }), phone: !p.bool["no-phone"], onProgress: say });
+      if (r.verdict !== "Ready") process.exitCode = 1;
+      if (p.bool.json) return out({ ...r, dir: rel(root, r.dir) });
+      return out([
+        `${r.verdict}: ${r.findings.filter((f) => f.type === "bug").length} problems (${r.counts.High} High, ${r.counts.Medium} Medium, ${r.counts.Low} Low)`,
+        `${r.pages.length} pages opened, ${r.linksTested} links tested, ${r.seconds}s. No AI model was used.`,
+        "",
+        ...r.findings.map((f) => `${pad(f.id, 6)} ${pad(f.severity ?? "", 8)} ${f.title}`),
+        ...(r.findings.length ? [""] : []),
+        "Not checked:",
+        ...r.notChecked.map((n) => `  ${n}`),
+        "",
+        `Run folder: ${rel(root, r.dir)}`,
+        ...(r.findings.some((f) => f.type === "bug") ? ["Next: `tripwire fix-prompt` gives you the bugs as a message to paste into your AI coding tool. `tripwire report` builds the report."] : []),
+      ].join("\n"));
+    }
+    case "fix-prompt": {
+      const p = parseArgs(all, { bool: ["copy", "json"], value: ["min-severity"], list: ["finding"] }, "fix-prompt");
+      const core = await import("@tripwire/core");
+      const dir = runFolder(root, p.pos[0]);
+      const r = core.fixPrompt(dir, { ids: p.list.finding, minSeverity: choiceOpt(p, "min-severity", ["Critical", "High", "Medium", "Low"] as const) });
+      if (!r.bugs) { process.exitCode = 1; return out(p.bool.json ? { run: rel(root, dir), bugs: 0, prompt: "" } : `No confirmed bugs to fix in ${rel(root, dir)}.`); }
+      if (p.bool.copy) {
+        const { spawnSync } = await import("node:child_process");
+        const tool = process.platform === "win32" ? ["clip"] : process.platform === "darwin" ? ["pbcopy"] : ["xclip", "-selection", "clipboard"];
+        // Windows' clip reads the console code page, so send UTF-16 with a byte-order mark to keep every character.
+        const input = process.platform === "win32" ? Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(r.prompt, "utf16le")]) : r.prompt;
+        const c = spawnSync(tool[0], tool.slice(1), { input });
+        say(c.status === 0 ? `copied the fix prompt for ${r.bugs} bug${r.bugs === 1 ? "" : "s"} (${r.ids.join(", ")}) to the clipboard` : `could not reach the clipboard (${tool[0]}): the prompt is printed below`);
+        if (c.status === 0) return;
+      }
+      return out(p.bool.json ? { run: rel(root, dir), bugs: r.bugs, ids: r.ids, prompt: r.prompt } : r.prompt);
+    }
     case "run":
     case "start": {
       if (cmd === "start" || sub === undefined || sub.startsWith("--")) {
@@ -888,7 +927,18 @@ async function main() {
           ...Object.entries(suggest).filter(([, s]) => s && s.needs.length).map(([k, s]) => `  ${k}: ${s!.tool} also needs ${s!.needs.join(", ")}`),
         ].join("\n"));
       }
-      return badSub("mcp", sub, ["list", "tools"]);
+      if (sub === "serve") {
+        parseArgs(rest, NO_OPTS, "mcp serve");
+        // Tripwire as a connector: serves its checks over stdio until the client disconnects. Nothing is printed to stdout.
+        await core.serveConnector(root, cfg, VERSION);
+        return;
+      }
+      if (sub === "config") {
+        parseArgs(rest, NO_OPTS, "mcp config");
+        const { fileURLToPath } = await import("node:url");
+        return out(core.connectorConfig(root, fileURLToPath(import.meta.url)));
+      }
+      return badSub("mcp", sub, ["list", "tools", "serve", "config"]);
     }
     case "notify": {
       const core = await import("@tripwire/core");

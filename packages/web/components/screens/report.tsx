@@ -6,9 +6,9 @@ import * as React from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { useReducedMotion } from "@/lib/reduced-motion";
-import { ArrowLeft, ChevronDown, ExternalLink, FileDown, Film, Images, Loader2, Package, Search, SendHorizontal } from "lucide-react";
+import { ArrowLeft, ChevronDown, ClipboardCopy, ExternalLink, FileDown, Film, Images, Loader2, Package, Search, SendHorizontal } from "lucide-react";
 import type { Clip, MergedFinding, RunDetail, TicketLinkView } from "@/lib/types";
-import { useApi } from "@/lib/api";
+import { api, useApi } from "@/lib/api";
 import { cn, duration, fileUrl, isImage, money, runTitle } from "@/lib/utils";
 import { Page, PageHeader } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
@@ -97,6 +97,16 @@ function ReportDownloads({ id, running, bugs, clips }: { id: string; running: bo
       toast({ title: what === "pdf" ? "Could not make the PDF" : "Could not make the pack", body: (e as Error).message, tone: "error" });
     } finally { setBusy(null); }
   };
+  // The bugs as one message for an AI coding tool. Fetched on click, so the page stays light.
+  const copyFix = async () => {
+    try {
+      const r = await api<{ bugs: number; prompt: string }>(`/api/runs/${id}/fix-prompt`);
+      await navigator.clipboard.writeText(r.prompt);
+      toast({ title: `Fix prompt copied (${r.bugs} bug${r.bugs === 1 ? "" : "s"})`, body: "Paste it into Claude Code, Cursor or any AI coding tool that has your project open.", tone: "success" });
+    } catch (e) {
+      toast({ title: "Could not copy the fix prompt", body: (e as Error).message, tone: "error" });
+    }
+  };
   if (running) {
     return (
       <Tip content="The report builds itself when the run finishes. Downloads open up then.">
@@ -110,6 +120,11 @@ function ReportDownloads({ id, running, bugs, clips }: { id: string; running: bo
         {busy === "pdf" ? <Loader2 className="animate-spin" /> : <FileDown />} {busy === "pdf" ? "Printing the PDF" : "Download PDF"}
       </SpringButton>
       <Button variant="secondary" disabled={busy !== null} onClick={() => setPackOpen(true)}><Package /> Handoff pack</Button>
+      {bugs ? (
+        <Tip content="Every confirmed bug with its steps and what to change, as one message for your AI coding tool.">
+          <Button variant="secondary" onClick={() => void copyFix()}><ClipboardCopy /> Copy fix prompt</Button>
+        </Tip>
+      ) : null}
       <Dialog open={packOpen} onOpenChange={(o) => { if (busy !== "pack") setPackOpen(o); }}>
         <DialogContent title="Hand it to a developer" description="One zip with everything needed to start fixing, and nothing they don't.">
           <ul className="space-y-1.5 text-[13.5px]">

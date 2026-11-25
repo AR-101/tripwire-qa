@@ -32,7 +32,7 @@ Do not put it behind a public proxy. It is built for one person at one computer.
 | Projects | Every site your team tests |
 | Runs | Every run on this computer |
 | Settings | Keys, models, run defaults, connections, your data |
-| More | Pull requests (branch and PR runs), Saved tests (instant checks that replay by code for free, and cases the team replays) and Playbooks (what each agent knows) |
+| More | Pull requests (branch and PR runs), Saved tests (instant checks that replay by code for free, and cases the team replays). A run's report page has Copy fix prompt, which puts the bugs on the clipboard as one message for your AI coding tool and Playbooks (what each agent knows) |
 | New run | The form that starts a run |
 
 While a run is going, a "Run in progress" chip takes you straight to it. The bar also holds the theme button (sun or moon).

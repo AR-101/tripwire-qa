@@ -8,6 +8,16 @@ All notable changes to Tripwire QA are recorded here. The format follows
 
 ### Added
 
+**Connector, quick check and fix prompt**
+- `tripwire check [URL]`: a quick check by code alone, with no AI model. It finds pages that
+  do not load, links that lead nowhere (also on servers that answer every unknown address with
+  the home page), images that do not show, serious accessibility problems and controls that
+  cannot be reached on a phone. Findings go on the board with evidence.
+- `tripwire fix-prompt [runId] [--copy]` and a Copy fix prompt button on the report page: the
+  confirmed bugs as one message for any AI coding tool.
+- `tripwire mcp serve`: Tripwire as an MCP connector for Claude Code, Cursor and other tools
+  that speak MCP, with eight tools. `tripwire mcp config` prints the settings to paste.
+
 **Testing engines**
 - A second engine. Selenium WebDriver replays key results in a separate browser driver:
   Critical and High bugs before the Reviewer confirms them, and one critical flow that passed

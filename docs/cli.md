@@ -19,6 +19,7 @@ Get going
   engines [test|updates]   which testing engines are ready; test runs exported API tests; updates lists newer releases
 
 Test (App mode: keys come from .env; Claude Code mode needs none)
+  check [URL]              a quick check by code alone, no AI model: dead links, broken images, accessibility, phone layout
   run                      the whole team: Lead, testers, Reviewer, report. Ctrl+C stops everything
   pr <number>              test a pull request (or --base B --head H, or --ci in a workflow)
   crowd                    simulated users with different personas try one goal; code counts who made it
@@ -27,6 +28,7 @@ Results
   runs                     every run with its verdict and bug counts
   report [runId]           bug files, clips, report.html and report.pdf
   journeys [runId]         replay saved journeys by code, with no model: did a flow break, is a bug still there
+  fix-prompt [runId]       the bugs as a message to paste into your AI coding tool (--copy for the clipboard)
   pack [runId]             developer handoff zip
 
 Tickets and chat
@@ -163,6 +165,15 @@ tripwire mcp list [--json]
 tripwire mcp tools NAME [--json]
   Starts the server, lists its tools, and suggests argument templates for tickets and notify.
   MCP servers here are for tickets and run summaries only. Testing agents never get them.
+
+tripwire mcp serve
+  Tripwire as a connector: serves its checks to an AI tool you already use (Claude, Cursor and others
+  that speak MCP) over stdio. The tool can run a quick check, list the bugs, read a bug and its Fix
+  Guide, get the fix prompt, build the report and replay saved journeys. No model is called by
+  Tripwire: the tool that connects does the thinking. Every address still goes through the allowlist.
+
+tripwire mcp config
+  Prints the snippet to paste into that tool's MCP settings, with this project's real paths.
 ```
 
 ### `notify`
@@ -324,6 +335,30 @@ A journey is saved when an agent names it and both browser engines agree on it.
 --repair   when an element was found another way (recorded when the journey was saved), save that way.
            Only how an element is found can change. What a journey expects is never changed.
 Never on production. Exits 1 when a flow broke or a bug is still there.
+```
+
+### `check`
+
+```text
+tripwire check [URL] [--max-pages 8] [--no-phone] [--json]
+  A quick check by code alone: no AI model, no cost, the same answer every time. Opens pages in the
+  guarded browser, following links from the start page, and finds:
+    pages that do not load              links that lead to a page that is not there
+    images that do not show             serious accessibility problems (axe-core)
+    controls a person cannot reach on a phone (375x812)
+  Each finding goes on the board with evidence, so report, pack and fix-prompt work on it.
+  It looks, it does not use the product: forms, sign-in and buying need a team run.
+  Exits 1 when it finds problems, 2 when the address is not on the allowlist.
+```
+
+### `fix-prompt`
+
+```text
+tripwire fix-prompt [runId] [--finding F-001]... [--min-severity High] [--copy] [--json]
+  The run's confirmed bugs as one message to paste into any AI coding tool that has your project
+  open: each bug with its steps, expected, actual, where to look, how to retest and the evidence
+  files. --copy puts it on the clipboard. It asks for small fixes and for anything only you can
+  supply (a missing image, real copy) to be listed, not invented.
 ```
 
 ### `providers`
