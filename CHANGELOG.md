@@ -19,7 +19,14 @@ All notable changes to Tripwire QA are recorded here. The format follows
   Claude Code's or Cursor's settings without touching other servers, and says what to ask
   your tool to see it worked. The dashboard has the same steps under Settings, Connections.
 - `tripwire mcp serve`: Tripwire as an MCP connector for Claude Code, Cursor and other tools
-  that speak MCP, with eight tools. `tripwire mcp config` prints the settings to paste.
+  that speak MCP, with nine tools. `tripwire mcp config` prints the settings to paste.
+- Tripwire as a Claude Code plugin (`plugin/`, listed by `.claude-plugin/marketplace.json`):
+  it shows in the plugin list with an on and off switch. The first start installs Tripwire
+  into the plugin's data folder while answering "still setting up", then hands over to the
+  real connector with no restart. Comes with the skills `/tripwire:check` and `/tripwire:fix`.
+- `tripwire_setup`: the connector now starts in a project that has no `tripwire.config.ts`,
+  says so, and can write the starter config for an address on this computer. It never
+  changes an existing config and refuses addresses on the internet.
 
 **Testing engines**
 - A second engine. Selenium WebDriver replays key results in a separate browser driver:

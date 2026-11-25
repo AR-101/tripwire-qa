@@ -12,6 +12,30 @@ There are three pieces, and you can use any of them on their own.
 
 Tripwire does not call a model for any of this. Your own tool does the thinking, on the account you already have.
 
+## Install as a plugin (Claude Code)
+
+The shortest way in. Tripwire then sits in Claude Code's plugin list with its own on and off switch.
+
+```
+/plugin install tripwire --marketplace AR-101/tripwire-qa
+```
+
+Then ask: "Is Tripwire connected?"
+
+What happens:
+
+1. **The first start installs Tripwire.** It downloads this repository, its parts and a test browser into the plugin's own data folder, about 560 MB. That takes a few minutes, once. While it runs, Tripwire answers "still setting up", and its tools appear on their own when it is done. No restart.
+2. **Your project gets set up the first time you use it.** If the folder you have open has no `tripwire.config.ts`, Claude asks which address to test and Tripwire writes the file. It only does that for an address on your computer (localhost or 127.0.0.1). An address on the internet is yours to allow: run `tripwire init --target <address>` in the project, or write the file by hand.
+3. **Two skills come with it.** `/tripwire:check` checks the site and says what is broken. `/tripwire:fix` fixes what was found and checks again.
+
+It needs Node 22.18 or newer and Git. If the first start fails, the status says why, and the full log is `install.log` in the plugin's data folder.
+
+Already have Tripwire on this computer? Set `TRIPWIRE_HOME` to its folder and the plugin uses that copy instead of installing another.
+
+Working on Tripwire itself: add the repository folder as the marketplace (`claude plugin marketplace add /path/to/tripwire-qa`, then `claude plugin install tripwire@tripwire-qa`). The plugin then runs straight from your checkout.
+
+The plugin is for Claude Code. For Cursor and other tools, use the three steps below.
+
 ## Connect in three steps
 
 ```bash
@@ -21,7 +45,7 @@ pnpm tripwire connect --project "the folder with your site's code"
 That one command does the setup and tells you what is left:
 
 ```
-Step 1 of 3, done: Connected in 2.9s. Project "My shop", 2 addresses it may test, 8 tools.
+Step 1 of 3, done: Connected in 2.9s. Project "My shop", 2 addresses it may test, 9 tools.
 Step 2 of 3, done: Created /path/to/my-shop/.mcp.json (Claude Code).
 Step 3 of 3, yours: Restart Claude Code in that folder. It asks once whether to allow the "tripwire" server from this project: say yes.
 
@@ -130,11 +154,13 @@ The tools your AI tool gets:
 | `tripwire_fix_prompt` | The bugs as fixing instructions |
 | `tripwire_report` | Builds report.html and report.pdf |
 | `tripwire_replay_journeys` | Replays saved journeys to check nothing else broke |
+| `tripwire_setup` | First-time setup for a project with no config: allows one address on this computer |
 
 ## Safety
 
 - The connector runs on your computer and talks only to the AI tool that started it. It opens no network port.
 - Every address goes through the allowlist in `tripwire.config.ts`. An AI tool cannot point Tripwire at a site you did not list; it is told to ask you to add it.
+- The one thing an AI tool can add by itself is the first address of a project that has no config yet, and only if that address is on your computer. It can never change a config that exists, and never add an address on the internet.
 - The connector cannot start a paid team run. Its checks use no model.
 - Run ids are checked before any file is read, so a tool cannot ask for files outside the runs folder.
 - What your AI tool does with the findings (which files it edits) is that tool's business and follows its own permission rules.
