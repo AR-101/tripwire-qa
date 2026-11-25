@@ -39,7 +39,9 @@ export async function verifyConnector(root: string, cliEntry: string, timeoutMs 
     const res = await client.callTool({ name: "tripwire_status", arguments: {} }, undefined, { timeout: timeoutMs });
     const body = (res.content as { text?: string }[])[0]?.text ?? "";
     if (res.isError) return { ok: false, reason: body || "The connector answered with an error.", tools, ms: Date.now() - t0 };
-    const status = JSON.parse(body) as { project: string; targets: { url: string; env: string }[] };
+    const status = JSON.parse(body) as { project: string; targets: { url: string; env: string }[]; setUp?: boolean; folder?: string };
+    // The connector starts in a folder with no config (a plugin needs that), but there is nothing to connect to yet.
+    if (status.setUp === false) return { ok: false, reason: `No tripwire.config.ts in ${status.folder ?? root}. Run \`tripwire init\` there first.`, tools, ms: Date.now() - t0 };
     return { ok: true, project: status.project, targets: status.targets, tools, ms: Date.now() - t0 };
   } catch (e) {
     const hint = stderr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).find((l) => /error|not found|cannot/i.test(l));

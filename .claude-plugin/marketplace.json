@@ -1,0 +1,14 @@
+{
+  "name": "tripwire-qa",
+  "description": "Tripwire QA: a QA check for your site, inside the AI tool you already use.",
+  "owner": { "name": "AR Designs" },
+  "plugins": [
+    {
+      "name": "tripwire",
+      "source": "./plugin",
+      "description": "Checks your site for broken pages, dead links, missing images, accessibility problems and phone layout bugs, then hands the fixes to Claude.",
+      "version": "0.3.0",
+      "category": "testing"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "tripwire",
+  "displayName": "Tripwire QA",
+  "version": "0.3.0",
+  "description": "Checks your site for broken pages, dead links, missing images, accessibility problems and phone layout bugs, then hands the fixes to Claude. Runs on your computer, uses no AI model of its own.",
+  "author": { "name": "AR Designs" },
+  "homepage": "https://github.com/AR-101/tripwire-qa",
+  "repository": "https://github.com/AR-101/tripwire-qa",
+  "license": "MIT",
+  "keywords": ["qa", "testing", "accessibility", "links", "playwright"],
+  "mcpServers": {
+    "tripwire": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/launch.mjs"]
+    }
+  }
+}

@@ -9,14 +9,15 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import type { TripwireConfig } from "../config.ts";
 import { boardState, currentRun, runsDir } from "../board.ts";
-import { checkUrl } from "../config.ts";
+import { checkUrl, findRoot, loadConfig } from "../config.ts";
+import { targetOrigin, writeStarter } from "../init.ts";
 import { Guard, KillSwitch, RateLimiter, Vault } from "../safety.ts";
 import { siteCheck } from "../sitecheck.ts";
 import { fixableBugs, fixPrompt } from "../fixprompt.ts";
 import { buildReport } from "../reporting.ts";
 import { listJourneys, replayJourney, saveJourneyResult } from "../journeys.ts";
 
-export const CONNECTOR_TOOLS = ["tripwire_status", "tripwire_check_site", "tripwire_list_runs", "tripwire_list_bugs", "tripwire_get_bug", "tripwire_fix_prompt", "tripwire_report", "tripwire_replay_journeys"] as const;
+export const CONNECTOR_TOOLS = ["tripwire_status", "tripwire_check_site", "tripwire_list_runs", "tripwire_list_bugs", "tripwire_get_bug", "tripwire_fix_prompt", "tripwire_report", "tripwire_replay_journeys", "tripwire_setup"] as const;
 
 const RUN_ID = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}$/;
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
@@ -122,14 +123,74 @@ export function connectorHandlers(root: string, cfg: TripwireConfig) {
   };
 }
 
+type Handlers = ReturnType<typeof connectorHandlers>;
+const NOT_SET_UP = "Tripwire is connected, but this project is not set up yet: it has no tripwire.config.ts. Ask the person which address to test (their local or staging site, never the live one), then call tripwire_setup with it.";
+
+/**
+ * The project behind a connector that was started for a folder, not for a known config.
+ * A plugin starts Tripwire in whatever project the person has open, so there may be no
+ * tripwire.config.ts yet: the project is looked up on each call, and setup can create it.
+ */
+export function projectSource(projectDir: string) {
+  let cached: { root: string; h: Handlers; cfg: TripwireConfig } | undefined;
+  const get = async () => {
+    if (cached) return cached;
+    let root: string;
+    try { root = findRoot(projectDir); } catch { throw new Error(NOT_SET_UP); }
+    const cfg = await loadConfig(root);
+    return (cached = { root, cfg, h: connectorHandlers(root, cfg) });
+  };
+  return {
+    handlers: async () => (await get()).h,
+    status: async () => {
+      try { return await (await get()).h.status(); } catch (e) {
+        const message = (e as Error).message.split("\n")[0];
+        return { connected: true, setUp: false, message: message === NOT_SET_UP ? message : `Tripwire is connected, but the project's tripwire.config.ts could not be read: ${message}`, folder: projectDir.replace(/\\/g, "/"), tools: CONNECTOR_TOOLS };
+      }
+    },
+    /** Creates the starter config. Only for a project that has none, and only for an address on this computer. */
+    setup: async (i: { url: string; name?: string }) => {
+      let existing: string | undefined;
+      try { existing = findRoot(projectDir); } catch { /* none yet: that is what setup is for */ }
+      if (existing) throw new Error(`This project is already set up (${join(existing, "tripwire.config.ts").replace(/\\/g, "/")}). To test another address, the owner adds it to targets in that file.`);
+      const { origin, local } = targetOrigin(i.url);
+      if (!local) throw new Error(`Tripwire only sets itself up for an address on this computer (localhost or 127.0.0.1). ${origin} is on the internet, so the owner has to allow it: they run \`tripwire init --target ${origin}\` in the project folder, or write tripwire.config.ts by hand.`);
+      const r = writeStarter(projectDir, { name: i.name, target: origin, env: "staging" });
+      const p = await get();
+      return { ...(await p.h.status()), setUp: true, message: `Set up. Project "${p.cfg.name}" may test ${origin}. Try tripwire_check_site next.`, config: r.file.replace(/\\/g, "/"), gitignoreAdded: r.gitignoreAdded };
+    },
+  };
+}
+
+/** Serves the connector for a folder. Works before the project is set up: status says so and tripwire_setup fixes it. */
+export async function serveProject(projectDir: string, version = "0.0.0") {
+  const src = projectSource(projectDir);
+  return serve(src.handlers, version, src.status, src.setup);
+}
+
 /** Registers the tools and serves them over stdio until the client disconnects. */
 export async function serveConnector(root: string, cfg: TripwireConfig, version = "0.0.0") {
+  const h = connectorHandlers(root, cfg);
+  return serve(async () => h, version, h.status, async () => { throw new Error(`This project is already set up (${join(root, "tripwire.config.ts").replace(/\\/g, "/")}). To test another address, the owner adds it to targets in that file.`); });
+}
+
+async function serve(get: () => Promise<Handlers>, version: string, status: () => Promise<unknown>, setup: (i: { url: string; name?: string }) => Promise<unknown>) {
   // stdout carries the protocol, so anything a library prints must go to stderr.
   console.log = (...a: unknown[]) => console.error(...a);
-  const h = connectorHandlers(root, cfg);
   const server = new McpServer({ name: "tripwire-qa", version });
   const wrap = <I>(fn: (i: I) => Promise<unknown>) => async (i: I) => {
     try { const r = await fn(i); return typeof r === "string" ? text(r) : json(r); } catch (e) { return fail((e as Error).message.split("\n")[0]); }
+  };
+  // Each call looks the project up, so the tools work as soon as setup has run.
+  const h = {
+    status,
+    checkSite: async (i: Parameters<Handlers["checkSite"]>[0]) => (await get()).checkSite(i),
+    listRuns: async (i: Parameters<Handlers["listRuns"]>[0]) => (await get()).listRuns(i),
+    listBugs: async (i: Parameters<Handlers["listBugs"]>[0]) => (await get()).listBugs(i),
+    getBug: async (i: Parameters<Handlers["getBug"]>[0]) => (await get()).getBug(i),
+    fixPrompt: async (i: Parameters<Handlers["fixPrompt"]>[0]) => (await get()).fixPrompt(i),
+    report: async (i: Parameters<Handlers["report"]>[0]) => (await get()).report(i),
+    replayJourneys: async (i: Parameters<Handlers["replayJourneys"]>[0]) => (await get()).replayJourneys(i),
   };
   const run = { runId: z.string().optional().describe("a run id from tripwire_list_runs; the latest run when left out") };
 
@@ -147,6 +208,11 @@ export async function serveConnector(root: string, cfg: TripwireConfig, version 
   }, wrap(h.fixPrompt));
   server.registerTool("tripwire_report", { description: "Builds the run's report (bug files, report.html and report.pdf) and returns where the files are.", inputSchema: run }, wrap(h.report));
   server.registerTool("tripwire_replay_journeys", { description: "Replays the journeys a run saved, by code alone: says for each whether a flow still works or broke, or whether a bug is still there. Use it after a fix to check nothing else broke.", inputSchema: run }, wrap(h.replayJourneys));
+
+  server.registerTool("tripwire_setup", {
+    description: "First-time setup, only for a project that has no tripwire.config.ts: writes one that allows a single address on this computer (localhost or 127.0.0.1), and adds Tripwire's folders to .gitignore. Ask the person for the address first. It never changes an existing config and refuses addresses on the internet.",
+    inputSchema: { url: z.string().describe("the local address to test, for example http://localhost:3000"), name: z.string().optional().describe("the project's name; the folder name when left out") },
+  }, wrap(setup));
 
   await server.connect(new StdioServerTransport());
 }

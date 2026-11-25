@@ -159,50 +159,17 @@ async function netLoad(root: string, cfg: Awaited<ReturnType<typeof loadConfig>>
 
 // ---------- tripwire init ----------
 
-const GITIGNORE = ["tripwire-runs/", "evidence/", ".tripwire/", ".env", ".env.*", "!.env.example"];
-
-function initProject(dir: string, p: Parsed) {
-  const file = join(dir, "tripwire.config.ts");
+async function initProject(dir: string, p: Parsed) {
+  const core = await import("@tripwire/core");
   const env = choiceOpt(p, "env", ["staging", "preview", "production"] as const, "staging")!;
-  const target = p.val.target ?? "http://localhost:3000";
-  let u: URL;
-  try { u = new URL(target); } catch { throw new UsageError(`--target must be a full URL like https://staging.example.com (got "${target}").`); }
-  if (!/^https?:$/.test(u.protocol)) throw new UsageError(`--target must be http or https (got ${u.protocol}).`);
-  const name = (p.val.name ?? basename(dir)).replace(/[\r\n]/g, " ").trim() || "My product";
-  const lines: string[] = [];
-  if (existsSync(file)) lines.push(`tripwire.config.ts  already here, left as it is`);
-  else {
-    const body = `// Tripwire project config. Both modes read this file, and nothing in it is secret.
-// Only the targets listed here can ever be opened or called.
-export default {
-  name: ${JSON.stringify(name)},
-  targets: [
-    { url: ${JSON.stringify(u.origin)}, env: ${JSON.stringify(env)} },
-  ],
-  // Test accounts only, never real users. Keep them out of this file: put a JSON list in
-  // TRIPWIRE_TEST_ACCOUNTS in .env, like [{"role":"Test User A","email":"...","password":"..."}].
-  testAccounts: "env:TRIPWIRE_TEST_ACCOUNTS",
-  // The flows a release cannot ship without. The Lead plans around them.
-  criticalFlows: ["sign up", "log in"],
-  budgetUsd: 2,
-  rateLimitPerSecond: 5,
-  // Bugs to Jira (JIRA_SITE, JIRA_EMAIL and JIRA_API_TOKEN go in .env):
-  // jira: { project: "QA" },
-};
-`;
-    writeFileSync(file, body);
-    lines.push(`tripwire.config.ts  written: ${u.origin} (${env})`);
-  }
-  const gi = join(dir, ".gitignore");
-  const have = existsSync(gi) ? readFileSync(gi, "utf8").split(/\r?\n/).map((l) => l.trim()) : [];
-  const add = GITIGNORE.filter((l) => !have.includes(l));
-  if (add.length) {
-    const before = existsSync(gi) ? readFileSync(gi, "utf8") : "";
-    appendFileSync(gi, `${before && !before.endsWith("\n") ? "\n" : ""}${before ? "\n" : ""}# Tripwire QA: run folders, evidence, local dashboard state and keys stay on this computer\n${add.join("\n")}\n`);
-    lines.push(`.gitignore          added ${add.join(" ")}`);
-  } else lines.push(`.gitignore          already ignores what Tripwire writes`);
-  lines.push("", "Next: put your provider key in .env (or run in Claude Code: \"Tripwire, test " + u.origin + "\"), then `tripwire run`.");
-  return lines.join("\n");
+  let r: ReturnType<typeof core.writeStarter>;
+  try { r = core.writeStarter(dir, { name: p.val.name, target: p.val.target ?? "http://localhost:3000", env }); }
+  catch (e) { throw new UsageError(`--target: ${(e as Error).message}`); }
+  return [
+    r.configWritten ? `tripwire.config.ts  written: ${r.origin} (${env})` : `tripwire.config.ts  already here, left as it is`,
+    r.gitignoreAdded.length ? `.gitignore          added ${r.gitignoreAdded.join(" ")}` : `.gitignore          already ignores what Tripwire writes`,
+    "", "Next: put your provider key in .env (or run in Claude Code: \"Tripwire, test " + r.origin + "\"), then `tripwire run`.",
+  ].join("\n");
 }
 
 // ---------- tripwire runs ----------
@@ -474,7 +441,17 @@ async function main() {
   if (cmd === "init") {
     const p = parseArgs(argv.slice(1), { value: ["name", "target", "env"] }, "init");
     if (p.pos.length) throw new UsageError("tripwire init takes no folder: run it inside the project.");
-    return out(initProject(resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd()), p));
+    return out(await initProject(resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd()), p));
+  }
+  if (cmd === "mcp" && argv[1] === "serve") {
+    // The connector serves whatever project it was started in, set up or not: a plugin starts it
+    // in the folder the person has open, and its setup tool can create the config.
+    parseArgs(argv.slice(2), NO_OPTS, "mcp serve");
+    const core = await import("@tripwire/core");
+    const dir = resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+    try { const r = core.findRoot(dir); if (existsSync(join(r, ".env"))) process.loadEnvFile(join(r, ".env")); } catch { /* not set up yet */ }
+    await core.serveProject(dir, VERSION);
+    return;
   }
 
   const root = findRoot();
