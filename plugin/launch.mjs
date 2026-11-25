@@ -113,7 +113,11 @@ function standIn() {
 
   const run = (cmd, args, cwd, shell = false) => new Promise((done, fail) => {
     note(`$ ${cmd} ${args.join(" ")}`);
-    const p = spawn(cmd, args, { cwd, shell, env: process.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    // Through a shell (Windows needs one for .cmd tools) the command goes as one string; every
+    // argument here is fixed text with no spaces, so nothing needs quoting.
+    const p = shell
+      ? spawn(`${cmd} ${args.join(" ")}`, { cwd, shell: true, env: process.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true })
+      : spawn(cmd, args, { cwd, env: process.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     const log = (d) => { try { appendFileSync(LOG, d); } catch { /* see note() */ } };
     p.stdout.on("data", log); p.stderr.on("data", log);
     p.on("error", (e) => fail(Object.assign(new Error(e.code === "ENOENT" ? `"${cmd}" is not installed on this computer.` : e.message), { missing: e.code === "ENOENT" })));
