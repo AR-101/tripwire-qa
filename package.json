@@ -25,7 +25,7 @@
     "@playwright/mcp": "0.0.84",
     "@tripwire/cli": "workspace:*",
     "@types/node": "24",
-    "rea-agents": "6.8.0",
+    "rea-agents": "6.9.0",
     "typescript": "5.9.3"
   },
   "pnpm": {
