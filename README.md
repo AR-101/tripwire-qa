@@ -26,7 +26,7 @@ Tripwire QA runs on your computer. You point it at a web app you are allowed to 
 - **Tests pull requests.** It reads the diff, sends only the agents the change needs, re-checks every bug on the base branch so old bugs do not fail your PR, and posts PASS, WARN or FAIL as a comment and a check.
 - **Stays on your machine.** Runs, evidence and reports are local files. The only traffic that leaves is to the site under test and the AI provider you picked.
 
-## New in 0.2
+## New in 0.2 and 0.3
 
 - **[Bug challenge round](docs/challenge.md).** Serious bugs must survive an attack and a fresh reproduction before they count. A bug that never got its challenge cannot leave a run Ready.
 - **[Tester cards](docs/tester-cards.md).** Several testers share one scope, and each is dealt a different persona, tour and technique. The persona changes the real browser: screen, touch, network speed.

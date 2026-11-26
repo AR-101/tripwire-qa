@@ -6,6 +6,8 @@ All notable changes to Tripwire QA are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-26
+
 ### Added
 
 **Connector, quick check and fix prompt**
@@ -23,7 +25,7 @@ All notable changes to Tripwire QA are recorded here. The format follows
 - Tripwire as a Claude Code plugin (`plugin/`, listed by `.claude-plugin/marketplace.json`):
   it shows in the plugin list with an on and off switch. The first start installs Tripwire
   into the plugin's data folder while answering "still setting up", then hands over to the
-  real connector with no restart. Comes with the skills `/tripwire:check` and `/tripwire:fix`.
+  real connector with no restart. Comes with the skills `/tripwire:check`, `/tripwire:fix` and `/tripwire:security`.
 - `tripwire_setup`: the connector now starts in a project that has no `tripwire.config.ts`,
   says so, and can write the starter config for an address on this computer. It never
   changes an existing config and refuses addresses on the internet.
@@ -93,6 +95,13 @@ All notable changes to Tripwire QA are recorded here. The format follows
 - Status, verdict and severity badges are soft filled chips with an icon each.
 - A getting started guide on the Projects page ticks itself off as you add a project, connect
   a model, start a run and open a report.
+
+### Security
+
+- Four indirect dependencies moved to their fixed releases through pnpm overrides: `effect`
+  (under Prisma's config), `@electron/asar`, `minimatch` (under frida) and `zod` (under
+  rea-agents). REA stays on 6.8.0, because 6.9.0 needs a newer Node than the 22.18 Tripwire
+  supports.
 
 ### Removed
 
@@ -226,5 +235,6 @@ First public release.
 - `tripwire` with `init`, `doctor`, `run`, `pr`, `runs`, `report`, `pack`, `jira`, `tickets`, `mcp`,
   `notify`, `providers`, `browsers` and the standalone tools. See `docs/cli.md`.
 
+[0.3.0]: https://github.com/AR-101/tripwire-qa/releases/tag/v0.3.0
 [0.2.0]: https://github.com/AR-101/tripwire-qa/releases/tag/v0.2.0
 [0.1.0]: https://github.com/AR-101/tripwire-qa/releases/tag/v0.1.0

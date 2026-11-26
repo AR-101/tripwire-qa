@@ -1,6 +1,6 @@
 {
   "name": "@tripwire/web",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Tripwire QA dashboard (App mode): projects, live runs on the QA Floor, reports and settings.",

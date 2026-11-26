@@ -1,6 +1,6 @@
 {
   "name": "@tripwire/github",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Tripwire QA on GitHub: one PR comment updated in place, a check run with the verdict, preview deployment URLs and the pull_request event. Plain fetch, no SDK.",
   "license": "MIT",
   "type": "module",

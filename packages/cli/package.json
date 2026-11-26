@@ -1,6 +1,6 @@
 {
   "name": "@tripwire/cli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The tripwire command: run folders, findings board, allowlist guard and test tools for Claude Code mode.",
   "license": "MIT",
   "type": "module",
