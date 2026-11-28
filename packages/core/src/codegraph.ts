@@ -36,7 +36,8 @@ export function findCodegraph(env: NodeJS.ProcessEnv = process.env): string | un
 export function codegraphEnv(): NodeJS.ProcessEnv {
   const env: Record<string, string> = {};
   for (const k of PASS_ENV) if (process.env[k] !== undefined) env[k] = process.env[k]!;
-  Object.assign(env, { CODEGRAPH_TELEMETRY: "0", DO_NOT_TRACK: "1", CODEGRAPH_NO_UPDATE_CHECK: "1", CODEGRAPH_NO_WATCH: "1", CODEGRAPH_NO_PROMPT_HOOK: "1", NO_COLOR: "1", CI: "1" });
+  // CODEGRAPH_NO_DOWNLOAD: its npm shim would otherwise fetch a missing bundle from GitHub on its own.
+  Object.assign(env, { CODEGRAPH_TELEMETRY: "0", DO_NOT_TRACK: "1", CODEGRAPH_NO_UPDATE_CHECK: "1", CODEGRAPH_NO_DOWNLOAD: "1", CODEGRAPH_NO_WATCH: "1", CODEGRAPH_NO_PROMPT_HOOK: "1", NO_COLOR: "1", CI: "1" });
   return env as NodeJS.ProcessEnv;
 }
 
@@ -139,7 +140,8 @@ export interface ChangeReach {
   truncated: boolean;
 }
 
-const REACH_EDGES = ["calls", "references", "extends", "implements", "instantiates", "overrides", "decorates", "navigates", "contains", "type_of", "returns"];
+// Not "navigates": a page that links to a changed page is not changed itself.
+const REACH_EDGES = ["calls", "references", "extends", "implements", "instantiates", "overrides", "decorates", "contains", "type_of", "returns"];
 const SKIP_START = new Set(["file", "import", "export", "parameter", "module", "namespace"]);
 const MAX_VISITED = 20_000;
 
@@ -148,6 +150,7 @@ export class CodeMap {
   readonly root: string;
   readonly file: string;
   private routeList?: Route[];
+  private perFile?: Map<string, number>;
   constructor(found: { root: string; db: string }) {
     this.root = found.root; this.file = found.db;
     this.db = openSqlite(found.db);
@@ -177,6 +180,24 @@ export class CodeMap {
       });
     }
     return this.routeList;
+  }
+
+  /** How many routes each file defines. A file with one route is a page file (Next.js, SvelteKit, Nuxt). */
+  private routeFiles(): Map<string, number> {
+    if (!this.perFile) {
+      this.perFile = new Map();
+      for (const r of this.routes()) this.perFile.set(r.file, (this.perFile.get(r.file) ?? 0) + 1);
+    }
+    return this.perFile;
+  }
+
+  /**
+   * CodeGraph links a page route to its handler by name, and every Next.js page is called `Page`, so a
+   * route can point at another page's `Page`. A link from a route into a file that is some other
+   * route's own file is that mix-up, and is not followed.
+   */
+  private wrongPage(route: Route, targetFile: string | undefined): boolean {
+    return !!targetFile && targetFile !== route.file && this.routeFiles().has(targetFile);
   }
 
   /**
@@ -222,7 +243,10 @@ export class CodeMap {
           if (parent.has(id)) continue;
           const n = this.node(r);
           if (n.kind === "file") continue; // a file "contains" everything in it: climbing it would reach the whole project
-          parent.set(id, String(r.tgt)); names.set(id, n); next.push(id);
+          const route = routeIds.get(id);
+          if (route && this.wrongPage(route, names.get(String(r.tgt))?.file)) continue;
+          parent.set(id, String(r.tgt)); names.set(id, n);
+          if (!route) next.push(id); // a route is an end point: what uses a page is not served by it
           if (parent.size > MAX_VISITED) { truncated = true; break; }
         }
         if (truncated) break;
@@ -230,6 +254,14 @@ export class CodeMap {
       if (truncated) break;
       frontier = next;
     }
+    // A page file's route is reached when anything in that file is, whatever its handler link says.
+    const perFile = this.routeFiles();
+    for (const [id, r] of routeIds) {
+      if (parent.has(id) || perFile.get(r.file) !== 1) continue;
+      const near = [...names.values()].filter((n) => n.file === r.file && n.id !== id).sort((a, b) => depthOf(a.id) - depthOf(b.id))[0];
+      if (near) { parent.set(id, near.id); names.set(id, { id, kind: "route", name: r.name, file: r.file, line: r.line, endLine: r.line }); }
+    }
+    function depthOf(id: string): number { let d = 0; for (let c = parent.get(id); c; c = parent.get(c)) d++; return d; }
     const routes: Reached[] = [];
     for (const [id, r] of routeIds) {
       if (!parent.has(id)) continue;
@@ -248,11 +280,13 @@ export class CodeMap {
     try { path = new URL(path).pathname; } catch { path = path.split(/[?#]/)[0]; }
     if (!path.startsWith("/")) path = `/${path}`;
     path = path.replace(/\/{2,}/g, "/");
-    const hits = this.routes().filter((r) => (!method || !r.method || r.method === method.toUpperCase()) && routeRegex(r.path)?.test(path));
+    let hits = this.routes().filter((r) => (!method || !r.method || r.method === method.toUpperCase()) && routeRegex(r.path)?.test(path));
     // An exact pattern beats one with parameters, and pages beat endpoints for a page address.
     hits.sort((a, b) => Number(/[[:{<*^]/.test(a.path)) - Number(/[[:{<*^]/.test(b.path)) || Number(!!a.method && a.method !== "GET") - Number(!!b.method && b.method !== "GET"));
+    const dynamic = (r: Route) => /[[:{<*^]/.test(r.path);
+    if (hits.some((r) => !dynamic(r))) hits = hits.filter((r) => !dynamic(r));
     const handlers = this.db.prepare("SELECT n.id, n.kind, n.name, n.file_path, n.start_line, n.end_line FROM edges e JOIN nodes n ON n.id = e.target WHERE e.source = ? AND e.kind IN ('references', 'calls', 'contains')");
-    return hits.slice(0, 3).map((route) => ({ route, handlers: handlers.all(route.id).map((r) => this.node(r)).filter((n) => n.kind !== "file" && n.kind !== "parameter").slice(0, 4) }));
+    return hits.slice(0, 3).map((route) => ({ route, handlers: handlers.all(route.id).map((r) => this.node(r)).filter((n) => n.kind !== "file" && n.kind !== "parameter" && !this.wrongPage(route, n.file)).slice(0, 4) }));
   }
 
   /** When the map was last brought up to date, from its files table. */

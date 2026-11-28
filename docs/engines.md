@@ -186,7 +186,7 @@ Tripwire tests from the outside, so on its own it knows your pages, not your sou
 
 **Set it up** (once per project):
 1. Install CodeGraph: `npm i -g @colbymchenry/codegraph@1.6.2`, or see its README for other ways.
-2. In your project, run `codegraph init`. That makes the map in a `.codegraph/` folder.
+2. In your project, run `codegraph init`. That makes the map in a `.codegraph/` folder. It asks how to keep the map fresh: git hooks, or "I'll run `codegraph sync` myself". Either works for Tripwire, which syncs the map before each pull request run. (`codegraph init --yes` takes the defaults, which install the git hooks.)
 3. Run `pnpm tripwire engines`. It should say "CodeGraph ready" and name the map.
 
 **How it is kept on a short leash:**
@@ -198,6 +198,7 @@ Tripwire tests from the outside, so on its own it knows your pages, not your sou
 **What it can and cannot tell:**
 - **It knows the routes CodeGraph knows.** Express, Next.js, Django, Flask, FastAPI, Laravel, Rails, Spring, NestJS, Vue, SvelteKit, Angular and more. A page your framework builds in a way CodeGraph does not follow is not on the list, so Change Impact still reads the diff.
 - **Best on the head of the change.** The map is of the folder as it is checked out. In CI that is the head, and Tripwire uses the exact changed lines. Anywhere else it counts whole files and says that code only on the head is missing.
+- **Pages are end points.** A page that only links to a changed page is not counted as changed. In Next.js every page's handler is called `Page`, and CodeGraph can tie a route to another page's `Page`; Tripwire ignores those mix-ups and ties each page to its own file. Tested on a CodeGraph 1.6.2 map of Tripwire's own dashboard (15 pages): a change to the shared runs table reached the four pages that show it, and a change to one page reached only that page.
 - **It traces calls, not data.** A change to a value that is read from a database or a setting somewhere else does not show up as reaching a page.
 
 `pnpm tripwire engines updates` watches CodeGraph's releases with the same 14-day wait as the other engines. Tripwire was tested with CodeGraph 1.6.2.

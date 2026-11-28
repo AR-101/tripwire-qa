@@ -165,6 +165,7 @@ test("codegraph: the command runs with no keys, no usage reporting and no update
   assert.equal(env.DO_NOT_TRACK, "1");
   assert.equal(env.CODEGRAPH_NO_UPDATE_CHECK, "1");
   assert.equal(env.CODEGRAPH_NO_WATCH, "1");
+  assert.equal(env.CODEGRAPH_NO_DOWNLOAD, "1");
   assert.equal(env.ANTHROPIC_API_KEY, undefined);
 });
 
@@ -226,4 +227,46 @@ test("codegraph: the fix prompt names the code that serves each bug's page", () 
   assert.match(fp, /Code that serves this page \(from the CodeGraph map of this project, check it\): `src\/server\.ts:10` \(\/checkout\), handled by `checkoutPage` at `src\/server\.ts:20`/);
   assert.equal(fp.match(/Code that serves this page/g)?.length, 1);
   assert.doesNotMatch(fixPrompt(dir, { codeMap: false }).prompt, /CodeGraph/);
+});
+
+// The shape a real CodeGraph 1.6.2 map of a Next.js app has: every page's handler is called `Page`, so a
+// route can point at another page's `Page`, and links between pages are "navigates" edges.
+test("codegraph: Next.js pages that share the name Page, and links between pages", () => {
+  const root = project([
+    ["r-runs", "route", "/runs", "app/(dash)/runs/page.tsx", 1, 1],
+    ["r-run", "route", "/runs/:id", "app/(dash)/runs/[id]/page.tsx", 1, 1],
+    ["r-bug", "route", "/runs/:id/bugs/:fid", "app/(dash)/runs/[id]/bugs/[fid]/page.tsx", 1, 1],
+    ["r-new", "route", "/runs/new", "app/(dash)/runs/new/page.tsx", 1, 1],
+    ["r-docs", "route", "/docs/:name*", "app/docs/[...name]/page.tsx", 1, 1],
+    ["p-runs", "function", "Page", "app/(dash)/runs/page.tsx", 4, 8],
+    ["p-run", "function", "Page", "app/(dash)/runs/[id]/page.tsx", 4, 8],
+    ["p-bug", "function", "Page", "app/(dash)/runs/[id]/bugs/[fid]/page.tsx", 9, 14],
+    ["p-new", "function", "Page", "app/(dash)/runs/new/page.tsx", 4, 8],
+    ["BugScreen", "function", "BugScreen", "components/bug.tsx", 3, 40],
+    ["RunScreen", "function", "RunScreen", "components/run.tsx", 3, 40],
+  ], [
+    ["r-runs", "p-bug", "calls"], ["r-run", "p-bug", "calls"], // mixed up by name
+    ["r-bug", "p-bug", "calls"], ["r-new", "p-new", "calls"],
+    ["p-bug", "BugScreen", "calls"], ["p-run", "RunScreen", "calls"],
+    ["BugScreen", "r-runs", "navigates"], ["RunScreen", "r-runs", "navigates"], // a "back to runs" link
+  ]);
+  const map = new CodeMap(findCodeMap(root)!);
+  try {
+    const paths = (files: string[]) => map.reach(files).routes.map((r) => r.route.path).sort();
+    // The bug screen serves the bug page only: not /runs or /runs/:id through the mixed-up links.
+    assert.deepEqual(paths(["components/bug.tsx"]), ["/runs/:id/bugs/:fid"]);
+    // A page file with no correct link from its route still reaches its own route.
+    assert.deepEqual(paths(["app/(dash)/runs/page.tsx"]), ["/runs"]);
+    assert.deepEqual(paths(["components/run.tsx"]), ["/runs/:id"]);
+    // A page that is linked to does not make the pages that link to it changed.
+    assert.ok(!paths(["app/(dash)/runs/page.tsx"]).includes("/runs/:id/bugs/:fid"));
+    // Serving: an exact page wins over a pattern, and a mixed-up handler is not named.
+    const s = map.serving("/runs/new");
+    assert.deepEqual(s.map((h) => h.route.path), ["/runs/new"]);
+    assert.deepEqual(s[0].handlers.map((n) => n.file), ["app/(dash)/runs/new/page.tsx"]);
+    const runs = map.serving("http://127.0.0.1:4700/runs?x=1");
+    assert.equal(runs[0].route.file, "app/(dash)/runs/page.tsx");
+    assert.deepEqual(runs[0].handlers, []);
+    assert.equal(map.serving("/docs/a/b")[0].route.path, "/docs/:name*");
+  } finally { map.close(); }
 });

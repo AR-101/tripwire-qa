@@ -24,6 +24,10 @@ All notable changes to Tripwire QA are recorded here. The format follows
   update checks, the watcher and prompt hooks switched off.
 - `tripwire engines` lists CodeGraph and the project's map, and `tripwire engines updates`
   watches its releases.
+- Checked on a real CodeGraph 1.6.2 map of the dashboard. Pages are end points (a page that
+  links to a changed page is not changed), a page route is tied to its own file when CodeGraph
+  mixes up the many Next.js handlers called `Page`, and an exact page address beats a pattern.
+  Its npm launcher is also told never to download a missing part on its own.
 
 ## [0.3.0] - 2026-11-26
 
