@@ -425,6 +425,14 @@ async function main() {
           const names: Record<string, string> = { "agent-config": "AI tool config", "scan-models": "model files", check: "dependencies" };
           return { ready: !!z, detail: z ? `${z.version}: ${z.checks.filter((c) => c in names).map((c) => names[c]).join(", ")} (${z.bin.split("\\").join("/")})` : `not installed, optional. ${core.zeroInstallHint()}` };
         })(),
+        codegraph: (() => {
+          const c = core.codegraph();
+          let where: string | undefined;
+          try { where = cfg?.repo ?? core.findRoot(); } catch { where = process.cwd(); }
+          const found = where ? core.findCodeMap(where) : undefined;
+          const map = found ? `map of this project at ${found.db.split("\\").join("/")}` : "no map of this project yet: run `codegraph init` in it";
+          return { ready: !!c, map: found?.db, detail: c ? `${c.version} (${c.bin.split("\\").join("/")}), ${map}` : found ? `the command is not installed, but there is a ${map}: Tripwire reads it as it is` : `not installed, optional. ${core.codegraphInstallHint()}` };
+        })(),
       },
       project: { stack: stack.length ? stack : "no repository linked (repo in tripwire.config.ts)", secondEngine: cfg?.secondEngine === false ? "off in the config" : "on" },
       picks: { browser: ui, api },
@@ -437,6 +445,7 @@ async function main() {
       `REST Assured        ${mark(report.engines.restAssured.ready)} ${report.engines.restAssured.detail}`,
       `Vitest              ${mark(report.engines.vitest.ready)} ${report.engines.vitest.detail}`,
       `0security           ${mark(report.engines.zerosec.ready)} ${report.engines.zerosec.detail}`,
+      `CodeGraph           ${mark(report.engines.codegraph.ready)} ${report.engines.codegraph.detail}`,
       "",
       `Browser checks: ${ui.primary}${ui.second ? `, re-checked by ${ui.second}` : ""}`,
       ...ui.why.map((w) => `  ${w}`),

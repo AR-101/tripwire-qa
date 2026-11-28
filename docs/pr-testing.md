@@ -6,12 +6,12 @@ A PR run tests what a branch or pull request changed, then hands back a verdict:
 
 1. **Read the change.** Tripwire diffs base against head and sorts every file into code, style, docs or noise (lockfiles, generated files, tests, repo tooling).
 2. **Build both sides.** For each side it takes, in order: a URL you gave, a preview deployment, or a local build from a git worktree using `local.install`, `local.start` and `local.seed`. Head and base run on `local.prPorts`. Every URL must already be a target.
-3. **Plan.** Simple changes are planned in code with no model call (see "Style-only changes"). Anything with code in it goes to the Change Impact agent, which maps changed files to features and recommends testers. Code then adds Smoke, and Regression when saved cases match a touched feature.
+3. **Plan.** Simple changes are planned in code with no model call (see "Style-only changes"). Anything with code in it goes to the Change Impact agent, which maps changed files to features and recommends testers. Code then adds Smoke, and Regression when saved cases match a touched feature. When the project has a [CodeGraph map](engines.md#codegraph-a-map-of-your-code), Tripwire also follows the changed code to the pages and endpoints that use it, tells Change Impact, and adds any page the plan left out.
 4. **Test the head build.** Only the plan's agent types can start, plus the Reviewer and a narrow Recon. Anything else is refused and listed as not covered.
 5. **Review against base.** The Reviewer repeats each bug on the base build and records `onBase`: `reproduces`, `does not reproduce` or `not checked`.
 6. **Finish.** The verdict is computed from the board, the report is built, a PR comment is written to `pr-comment.md`, and the builds are stopped and their worktrees removed.
 
-If the Change Impact agent fails, Tripwire does not guess what is safe. It falls back to testing every critical flow, at risk High.
+If the Change Impact agent fails, Tripwire does not guess what is safe. It falls back to testing every critical flow, at risk High, plus the pages a CodeGraph map traced the change to.
 
 ## Set up your config
 

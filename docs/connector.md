@@ -171,4 +171,4 @@ The tools your AI tool gets:
 - **A team run cannot be started through the connector yet.** For the full team, use `pnpm tripwire run`, the dashboard, or Claude Code mode.
 - **The quick check opens up to 40 pages per run.** Larger sites are sampled: it says how many pages it found and did not open.
 - **Layout is checked at one phone size**, 375x812.
-- **The fix prompt names paths on the site, not files in your code.** Tripwire tests from the outside, so your AI tool has to find the matching source file.
+- **The fix prompt names paths on the site, not files in your code,** unless your project has a [CodeGraph map](engines.md#codegraph-a-map-of-your-code). Tripwire tests from the outside, so without the map your AI tool has to find the matching source file. With it, each bug lists the file and line that serve its page.

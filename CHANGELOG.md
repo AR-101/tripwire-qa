@@ -6,6 +6,25 @@ All notable changes to Tripwire QA are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+**CodeGraph as an optional code map**
+- When a project has a [CodeGraph](https://github.com/colbymchenry/codegraph) map (made with
+  `codegraph init`), a pull request run follows the changed code back to the pages and
+  endpoints that use it. Change Impact is told, and code adds any page the plan left out:
+  pages to Functional, endpoints to API. The fallback plan gets them too.
+- With the folder checked out at the head of the change, only the symbols on the changed
+  lines start the search, so a small edit in a big file does not pull in every page.
+- `change-impact.md` and `tripwire pr prepare` show the pages, the file that serves each and
+  the chain of callers.
+- The fix prompt lists the file and line that serve each bug's page, and the code the page
+  hands the request to.
+- Tripwire reads the map read-only through Node's built-in SQLite, so no package is added. It
+  never downloads CodeGraph or makes a map, and runs `codegraph sync` with usage reporting,
+  update checks, the watcher and prompt hooks switched off.
+- `tripwire engines` lists CodeGraph and the project's map, and `tripwire engines updates`
+  watches its releases.
+
 ## [0.3.0] - 2026-11-26
 
 ### Added

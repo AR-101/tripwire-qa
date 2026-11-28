@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { SELENIUM_VERSION } from "./tools/second-engine.ts";
 import { REST_ASSURED_VERSION, JUNIT_VERSION, SUREFIRE_VERSION, VITEST_VERSION } from "./engines.ts";
 import { ZEROSEC_TESTED } from "./security/zerosec.ts";
+import { CODEGRAPH_TESTED } from "./codegraph.ts";
 
 export interface PinnedEngine {
   name: string;
@@ -36,6 +37,7 @@ export function pinnedEngines(): PinnedEngine[] {
     { name: "Maven Surefire", job: "reports the Java results", source: "maven", id: "org.apache.maven.plugins:maven-surefire-plugin", pinned: SUREFIRE_VERSION, where: "SUREFIRE_VERSION in packages/core/src/engines.ts", notes: "https://github.com/apache/maven-surefire/releases" },
     { name: "Vitest", job: "runs API checks as JavaScript tests", source: "npm", id: "vitest", pinned: VITEST_VERSION, where: "packages/core/package.json and VITEST_VERSION in packages/core/src/engines.ts", notes: "https://github.com/vitest-dev/vitest/releases" },
     { name: "0security", job: "optional security engine: AI tool config, model files, dependencies", source: "github", id: "0sec-labs/0security", pinned: ZEROSEC_TESTED, where: "ZEROSEC_TESTED in packages/core/src/security/zerosec.ts (the version Tripwire was tested with; people install it themselves)", notes: "https://github.com/0sec-labs/0security/releases" },
+    { name: "CodeGraph", job: "optional code map: the pages a change reaches, the files that serve a page", source: "npm", id: "@colbymchenry/codegraph", pinned: CODEGRAPH_TESTED, where: "CODEGRAPH_TESTED in packages/core/src/codegraph.ts (the version Tripwire was tested with; people install it themselves)", notes: "https://github.com/colbymchenry/codegraph/releases" },
   ];
 }
 
@@ -75,7 +77,7 @@ function choose(all: string[], e: PinnedEngine, fallback?: string): { version?: 
 }
 
 async function latestOnNpm(e: PinnedEngine, get: Fetch, signal: AbortSignal): Promise<Found> {
-  const id = e.id;
+  const id = e.id.startsWith("@") ? e.id.replace("/", "%2f") : e.id;
   const res = await get(`https://registry.npmjs.org/${id}`, { signal });
   if (!res.ok) throw new Error(`npm answered ${res.status}`);
   const doc = JSON.parse(await res.text()) as { "dist-tags"?: { latest?: string }; time?: Record<string, string> };

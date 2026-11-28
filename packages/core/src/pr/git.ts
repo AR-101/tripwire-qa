@@ -110,6 +110,25 @@ export async function diffText(repo: string, base: string, head: string, opts: {
 
 const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}\n… (cut at ${max} characters; ask for one file with path)` : s);
 
+/** The line ranges each file changed on the head side, from a diff with no context. A pure deletion counts as the line it was removed at. */
+export async function changedLines(repo: string, base: string, head: string, paths: string[]): Promise<Map<string, [number, number][]>> {
+  const out = new Map<string, [number, number][]>();
+  if (!paths.length) return out;
+  const text = await git(repo, ["diff", "-U0", "--no-color", "-M", `${checkRef(base)}...${checkRef(head)}`, "--", ...paths.map(checkPath)]);
+  let file: string | undefined;
+  for (const line of text.split("\n")) {
+    const f = /^\+\+\+ b\/(.+)$/.exec(line);
+    if (f) { file = f[1]; out.set(file, []); continue; }
+    if (line.startsWith("+++ /dev/null")) { file = undefined; continue; }
+    const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (!h || !file) continue;
+    const start = Number(h[1]), n = h[2] === undefined ? 1 : Number(h[2]);
+    // A deletion is reported at the line before the gap: count both lines around it.
+    out.get(file)!.push(n === 0 ? [Math.max(1, start), start + 1] : [start, start + n - 1]);
+  }
+  return out;
+}
+
 /** Source files at a ref, optionally under a folder or matching a simple pattern. */
 export async function listFiles(repo: string, ref: string, opts: { under?: string; match?: string; limit?: number } = {}) {
   const args = ["ls-tree", "-r", "--name-only", "-z", checkRef(ref)];

@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { SavedCase } from "../cases.ts";
 import { changedFiles, commitTitle, mergeBase, resolveRef, type ChangedFile } from "./git.ts";
+import { isEndpoint, routeLabel, type CodeMapReport } from "../codegraph.ts";
 
 export type FileClass = "noise" | "docs" | "style" | "code";
 export type Risk = "Critical" | "High" | "Medium" | "Low" | "None";
@@ -36,6 +37,8 @@ export interface ChangeSummary {
   counts: Record<FileClass, number>;
   additions: number; deletions: number;
   kind: "style-only" | "docs-only" | "code" | "empty";
+  /** Pages and endpoints the change reaches, from the project's CodeGraph map, when it has one. */
+  codeMap?: CodeMapReport;
 }
 
 export async function summarizeChange(repo: string, base: string, head: string): Promise<ChangeSummary> {
@@ -165,6 +168,50 @@ export function matchCases(cases: SavedCase[], features: string[], named: string
     || words(`${c.name} ${c.journey ?? ""}`).some((w) => fw.has(w)));
 }
 
+/** The code map's pages as a line for the Change Impact agent: facts from the code, to check, not guesses. */
+export function codeMapBrief(s: ChangeSummary) {
+  const cm = s.codeMap;
+  if (!cm) return "";
+  if (!cm.routes.length) return `${cm.engine}'s map of the code found no page or endpoint that reaches the changed files${cm.notInMap.length ? ` (not in the map: ${list(cm.notInMap, 6)})` : ""}.`;
+  return [`${cm.engine}'s map of the code traced the changed files to these pages and endpoints (page, the file that serves it, and the chain of callers). Use it as a starting point and check it with git.read; Tripwire adds any of these you leave out of the plan:`,
+    ...cm.routes.slice(0, 30).map((r) => `- ${routeLabel(r)} served by ${r.file}:${r.line}${r.via.length ? `, reached through ${r.via.slice(0, 4).join(" <- ")}` : ", changed directly"}`),
+    ...(cm.routes.length > 30 ? [`- and ${cm.routes.length - 30} more`] : []),
+    ...cm.notes.map((n) => `Note: ${n}`)].join("\n");
+}
+
+/** Code map pages that no agent's scope names yet. */
+export function unscopedPages(s: ChangeSummary, agents: PlannedAgent[], max = 12) {
+  const text = agents.flatMap((a) => a.scope).join(" \n ").toLowerCase();
+  const seen = new Set<string>();
+  return (s.codeMap?.routes ?? []).filter((r) => {
+    const key = routeLabel(r);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return !text.includes(r.path.toLowerCase());
+  }).slice(0, max);
+}
+
+/** Puts the pages the code map traced the change to into the plan, so none is left untested. Done in code. */
+export function addCodeMapPages(s: ChangeSummary, byType: Map<string, PlannedAgent>, ctx: PlanContext, notes: string[]) {
+  if (!s.codeMap?.routes.length) return;
+  const missing = unscopedPages(s, [...byType.values()]);
+  const total = new Set(s.codeMap.routes.map(routeLabel)).size;
+  if (!missing.length) { notes.push(`${s.codeMap.engine} traced the change to ${total} page${total === 1 ? "" : "s"} or endpoint${total === 1 ? "" : "s"}, and every one is already in scope.`); return; }
+  const why = (r: (typeof missing)[number]) => `${routeLabel(r)}${r.via.length ? ` (reached through ${r.via.slice(0, 3).join(", ")})` : ""}`;
+  const pages = missing.filter((r) => !isEndpoint(r)), endpoints = missing.filter(isEndpoint);
+  const put = (type: string, items: typeof missing, criteria: string[], reason: string) => {
+    if (!items.length) return;
+    const t = ctx.knownTypes.includes(type) ? type : "functional";
+    const scope = items.map((r) => (isEndpoint(r) ? `${routeLabel(r)} on ${ctx.url}` : `${r.path} (${ctx.url.replace(/\/$/, "")}${r.path.replace(/\[\.{3}[^\]]+\]|\[[^\]]+\]|:[A-Za-z_]\w*|\{[^}]+\}|<[^>]+>/g, "1")})`));
+    const prev = byType.get(t);
+    if (prev) { prev.scope = [...new Set([...prev.scope, ...scope])]; prev.successCriteria = [...new Set([...prev.successCriteria, ...criteria])]; prev.why = [prev.why, reason].filter(Boolean).join(" "); }
+    else byType.set(t, { type: t, scope, successCriteria: criteria, why: reason });
+  };
+  put("functional", pages, ["each page the code map traced the change to loads with no server error and its main actions work"], `The code map traced the change to ${pages.map(why).join("; ")}.`);
+  put("api", endpoints, ["each endpoint the code map traced the change to answers with the expected status and body for a valid and an invalid request"], `The code map traced the change to ${endpoints.map(why).join("; ")}.`);
+  notes.push(`${s.codeMap.engine} traced the change to ${total} page${total === 1 ? "" : "s"} or endpoint${total === 1 ? "" : "s"}; ${missing.length} that no agent had in scope ${missing.length === 1 ? "was" : "were"} added: ${list(missing.map(routeLabel), 6)}.`);
+}
+
 /** Completes Change Impact's recommendation: known types only, merged per type, plus Smoke and matching Regression. */
 export function planFromImpact(s: ChangeSummary, impact: ChangeImpactT, ctx: PlanContext): ChangePlan {
   const notes: string[] = [];
@@ -178,6 +225,7 @@ export function planFromImpact(s: ChangeSummary, impact: ChangeImpactT, ctx: Pla
     else byType.set(type, { type, scope: [...r.scope], successCriteria: crit.filter(Boolean), why: r.why });
   }
   if (!byType.has("smoke")) byType.set("smoke", smoke(ctx, "Every PR run starts with one journey on the new build."));
+  addCodeMapPages(s, byType, ctx, notes);
   const features = [...impact.changedAreas.flatMap((a) => a.features), ...impact.blastRadius.map((b) => b.feature)];
   const cases = matchCases(ctx.cases, features, impact.regressionCases);
   if (cases.length && !byType.has("regression")) {
@@ -203,7 +251,10 @@ export function fallbackPlan(s: ChangeSummary, ctx: PlanContext, why: string): C
     { type: "end-to-end", scope: flows, successCriteria: ["each critical flow completes end to end and the result shows where the user expects it"], why: "The change could not be mapped." },
   ];
   if (cases.length) agents.push({ type: "regression", scope: cases.map((c) => c.name), successCriteria: ["each saved case passes on the head build"], why: "Every saved case, since the blast radius is unknown." });
-  return withAllowed({ kind: s.kind, source: "fallback", risk: "High", riskReason: `Change Impact did not finish (${why}), so the whole app is treated as touched.`, agents, regressionCases: cases.map((c) => c.name), fixHints: {}, notes: [`Fallback plan: ${why}`] });
+  const notes = [`Fallback plan: ${why}`];
+  const byType = new Map(agents.map((a) => [a.type, a]));
+  addCodeMapPages(s, byType, ctx, notes);
+  return withAllowed({ kind: s.kind, source: "fallback", risk: "High", riskReason: `Change Impact did not finish (${why}), so the whole app is treated as touched.`, agents: [...byType.values()], regressionCases: cases.map((c) => c.name), fixHints: {}, notes });
 }
 
 // ---------- the PR itself ----------
@@ -246,6 +297,16 @@ export function changeMarkdown(rec: ChangeRecord) {
     "| File | Change | Lines | Kind |", "|---|---|---|---|",
     ...s.files.map((f) => `| ${cell(f.oldPath ? `${f.oldPath} → ${f.path}` : f.path)} | ${f.status} | ${f.binary ? "binary" : `+${f.additions} / -${f.deletions}`} | ${f.class} |`),
   ];
+  if (s.codeMap) {
+    const cm = s.codeMap;
+    lines.push("", `## Pages the change reaches (${cm.engine})`, "");
+    if (cm.routes.length) lines.push("| Page or endpoint | Served by | Reached through |", "|---|---|---|",
+      ...cm.routes.slice(0, 40).map((r) => `| ${cell(routeLabel(r))} | ${cell(`${r.file}:${r.line}`)} | ${cell(r.via.length ? r.via.slice(0, 4).join(" ← ") : "changed directly")} |`));
+    else lines.push(cm.mapped ? "The map found no page or endpoint that reaches the changed code." : "None of the changed files are in the map.");
+    if (cm.routes.length > 40) lines.push("", `And ${cm.routes.length - 40} more.`);
+    if (cm.notInMap.length) lines.push("", `Not in the map: ${list(cm.notInMap, 8)}.`);
+    lines.push(...cm.notes.flatMap((n) => ["", `> ${n}`]));
+  }
   if (impact?.changedAreas.length) {
     lines.push("", "## What each change does", "", "| File | Features | Risk | What changed |", "|---|---|---|---|",
       ...impact.changedAreas.filter((a) => !a.noise).map((a) => `| ${cell(a.file)} | ${cell(a.features.join(", "))} | ${a.risk} | ${cell(a.summary)} |`));

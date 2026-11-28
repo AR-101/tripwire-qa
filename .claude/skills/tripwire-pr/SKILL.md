@@ -30,7 +30,9 @@ else instead.
 ## 2. Change plan (only when prepare says `needs-change-impact`)
 Spawn `tripwire-change-impact` with: the run folder, `Base: <base>`,
 `Head: <head>`, the changed file list from prepare, and the saved regression
-case names. It reads code only with `pnpm -s tripwire pr diff|files|read|grep`.
+case names. When prepare printed `codeMap`, pass its `reaches` list too: the
+pages and endpoints CodeGraph's map of the code traced the change to. They are
+a starting point to check, and `tripwire pr plan` adds any the agent leaves out. It reads code only with `pnpm -s tripwire pr diff|files|read|grep`.
 It writes `tripwire-runs/<id>/change-impact.out.json`. Then:
 `pnpm -s tripwire pr plan --file tripwire-runs/<id>/change-impact.out.json`.
 That prints the final plan (Smoke is added, regression cases for touched

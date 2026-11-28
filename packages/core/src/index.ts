@@ -55,3 +55,4 @@ export { securityCheck, importSarif, type SecurityCheckOptions, type SecurityChe
 export { checkAgentFiles, parseJsonc, type AgentFileFinding, type AgentFilesResult } from "./security/agentfiles.ts";
 export { readSarif, writeSarif, sarifSeverity, type SarifFinding } from "./security/sarif.ts";
 export { zeroSec, findZeroSec, zeroInstallHint, ZEROSEC_TESTED, type ZeroSec } from "./security/zerosec.ts";
+export { codegraph, findCodegraph, findCodeMap, openCodeMap, refreshCodeMap, pagesForChange, routeLabel, routeRegex, parseRoute, codegraphInstallHint, CodeMap, CODEGRAPH_TESTED, type Codegraph, type CodeMapReport, type ChangeReach } from "./codegraph.ts";

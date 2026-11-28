@@ -213,6 +213,7 @@ export async function prCommand(root: string, cfg: TripwireConfig, args: string[
       change: `${p.summary.files.length} files (+${p.summary.additions}/-${p.summary.deletions}), ${p.summary.kind}`,
       head: `${head.url} (${head.source}${head.port ? `, port ${head.port}` : ""})`,
       base: base ? `${base.url} (${base.source})` : "none: every bug counts as new",
+      ...(p.summary.codeMap ? { codeMap: { engine: p.summary.codeMap.engine, reaches: p.summary.codeMap.routes.slice(0, 30).map((r) => `${core.routeLabel(r)} (${r.file}:${r.line})`), notInMap: p.summary.codeMap.notInMap, notes: p.summary.codeMap.notes } } : {}),
       plan: p.plan ? { source: p.plan.source, risk: p.plan.risk, agents: p.plan.agents.map((a) => ({ type: a.type, scope: a.scope, successCriteria: a.successCriteria })), allowedTypes: p.plan.allowedTypes } : "needs the Change Impact agent: spawn tripwire-change-impact, then `tripwire pr plan --file <its JSON>`",
       next: p.plan ? "Spawn the plan's agents, then the Reviewer for every bug (with the base URL), then `tripwire pr finish`." : "Spawn tripwire-change-impact with this run folder; it reads the change with `pnpm -s tripwire pr diff|files|read|grep`.",
     });

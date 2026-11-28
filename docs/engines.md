@@ -1,6 +1,6 @@
 # Testing engines
 
-Tripwire uses four open-source testing engines. Code picks which one does which job, from your project's files and what is installed. Models never choose an engine, so the same project always gets the same answer.
+Tripwire uses four open-source testing engines. Code picks which one does which job, from your project's files and what is installed. Models never choose an engine, so the same project always gets the same answer. Two optional helpers you install yourself add more: [0security](security.md#0security-as-a-second-engine) for security, and [CodeGraph](#codegraph-a-map-of-your-code) for a map of your code.
 
 | Engine | Job | When it is used |
 |---|---|---|
@@ -166,6 +166,42 @@ An agent can ask for either form with `format: "vitest"` or `format: "rest-assur
 
 Tripwire also runs the file once with its own pinned Vitest, straight after writing it, and compares the result with what the agent said it saw, the same way as REST Assured below. It takes about a second. The same safety rules hold: first target only, never production, no keys or shell variables in the test process, and Stop ends it.
 
+## CodeGraph: a map of your code
+
+Tripwire tests from the outside, so on its own it knows your pages, not your source files. [CodeGraph](https://github.com/colbymchenry/codegraph) (MIT) keeps a map of a project's code on your computer: which function calls which, and which page address runs which code. When your project has that map, Tripwire uses it in two places:
+
+- **Pull requests.** Tripwire follows the changed code back through everything that calls it, to the pages and endpoints that use it. Those pages go to the Change Impact agent as facts to check, and any page the agent leaves out of the plan is added in code: pages to the Functional agent, endpoints to the API agent. A change can no longer skip a page it reaches just because a model missed it.
+- **The fix prompt.** Each bug's page address is matched against the map, and the prompt lists the file and line that serve the page and the code it hands the request to. Your AI coding tool starts in the right file instead of searching for it.
+
+`change-impact.md` in the run folder shows what the map found:
+
+```
+## Pages the change reaches (CodeGraph 1.6.2)
+
+| Page or endpoint   | Served by        | Reached through          |
+|--------------------|------------------|--------------------------|
+| POST /api/cart/:id | src/server.ts:11 | addToCart ← applyDiscount |
+| /checkout          | src/server.ts:10 | checkoutPage ← Cart       |
+```
+
+**Set it up** (once per project):
+1. Install CodeGraph: `npm i -g @colbymchenry/codegraph@1.6.2`, or see its README for other ways.
+2. In your project, run `codegraph init`. That makes the map in a `.codegraph/` folder.
+3. Run `pnpm tripwire engines`. It should say "CodeGraph ready" and name the map.
+
+**How it is kept on a short leash:**
+- Tripwire never downloads CodeGraph and never makes a map. It only uses one you made.
+- It reads the map read-only, through the SQLite that is built into Node. No package is added to Tripwire.
+- Before a pull request run it brings the map up to date with `codegraph sync`. That runs with usage reporting, the update check, the file watcher and prompt hooks switched off, and with no keys in its environment.
+- No map, or a map Tripwire cannot read: everything works as it did before, and the run says why.
+
+**What it can and cannot tell:**
+- **It knows the routes CodeGraph knows.** Express, Next.js, Django, Flask, FastAPI, Laravel, Rails, Spring, NestJS, Vue, SvelteKit, Angular and more. A page your framework builds in a way CodeGraph does not follow is not on the list, so Change Impact still reads the diff.
+- **Best on the head of the change.** The map is of the folder as it is checked out. In CI that is the head, and Tripwire uses the exact changed lines. Anywhere else it counts whole files and says that code only on the head is missing.
+- **It traces calls, not data.** A change to a value that is read from a database or a setting somewhere else does not show up as reaching a page.
+
+`pnpm tripwire engines updates` watches CodeGraph's releases with the same 14-day wait as the other engines. Tripwire was tested with CodeGraph 1.6.2.
+
 ## Keeping the engines current
 
 These engines release often. Tripwire pins exact versions so a run today and a run next month use the same tools, and gives you a command that says when a pin is worth moving:
@@ -186,6 +222,7 @@ Maven Surefire      3.5.5     3.6.1     32 days ago   update: 3.6.1 is ready to 
 - **Update** tells you which pin to change. Then run `pnpm test` and `pnpm tripwire engines`: the tests drive real Selenium and real Maven, so a release that breaks something shows up there.
 - **Held** pins stay on a major version on purpose, and the reason is printed.
 - **0security** is checked against its GitHub releases. You install it yourself, so "update" here means: download the new release, check it against its `checksums.txt`, and put it next to the old one. See [Security check](security.md).
+- **CodeGraph** is checked against npm. You install it yourself too, so "update" means `npm i -g @colbymchenry/codegraph@<version>`, then `codegraph index` in each project so its map is rebuilt by the new version.
 - On GitHub, `.github/dependabot.yml` opens a weekly pull request for the npm packages with the same 14-day wait, and CI runs the tests on it.
 
 ## Limits

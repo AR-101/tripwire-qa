@@ -9,7 +9,8 @@ import { boardState, newRun } from "../board.ts";
 import { listCases } from "../cases.ts";
 import { buildReport } from "../reporting.ts";
 import { AGENT_TYPES, Team, type TeamOptions } from "../team.ts";
-import { isRepo } from "./git.ts";
+import { changedLines, isRepo, resolveRef } from "./git.ts";
+import { findCodeMap, pagesForChange } from "../codegraph.ts";
 import { ChangeImpactOutput, fallbackPlan, fixedPlan, planFromImpact, prVerdict, readChange, saveChange, summarizeChange, type ChangePlan, type ChangeSummary, type PrInfo } from "./change.ts";
 import { prepareBuilds, stopBuilds, type PrBuilds } from "./build.ts";
 import { renderPrComment, checkRunOutput, prResult, type CommentLinks } from "./comment.ts";
@@ -45,11 +46,32 @@ export function planContext(root: string, cfg: TripwireConfig, url: string) {
   return { url, criticalFlows: cfg.criticalFlows ?? [], cases: listCases(root, cfg.name), knownTypes: Object.keys(AGENT_TYPES) };
 }
 
+/** The project's CodeGraph map, when it has one: which pages the changed code files reach. Never fails the run. */
+async function codeMapFor(repo: string, summary: ChangeSummary, onStep?: (msg: string) => void) {
+  const code = summary.files.filter((f) => f.class === "code" && f.status !== "deleted").map((f) => f.path);
+  if (!code.length) return undefined;
+  try {
+    if (!findCodeMap(repo)) return undefined;
+    // Changed line ranges only match the map when the folder is checked out at the head of the change.
+    const at = await resolveRef(repo, "HEAD").catch(() => "");
+    const lines = at === summary.headSha ? await changedLines(repo, summary.baseSha, summary.headSha, code).catch(() => undefined) : undefined;
+    const report = pagesForChange(repo, code, { lines });
+    if (!report) return undefined;
+    if (at && at !== summary.headSha) report.notes.push(`The map is of the folder as it is checked out (${at.slice(0, 7)}), not the head of this change (${summary.headSha.slice(0, 7)}), so code that only exists on the head is missing from it.`);
+    onStep?.(`${report.engine}: the change reaches ${report.routes.length} page${report.routes.length === 1 ? "" : "s"} or endpoint${report.routes.length === 1 ? "" : "s"}`);
+    return report;
+  } catch (e) {
+    onStep?.(`CodeGraph map not used: ${(e as Error).message}`);
+    return undefined;
+  }
+}
+
 export async function preparePr(i: PrStart): Promise<Prepared> {
   const repo = resolve(i.repo ?? i.root);
   if (!(await isRepo(repo))) throw new Error(`${repo} is not a git repository. Pass --repo with the folder that holds both branches.`);
   i.onStep?.(`reading ${i.base}...${i.head}`);
   const summary = { ...(await summarizeChange(repo, i.baseSha ?? i.base, i.headSha ?? i.head)), base: i.base, head: i.head };
+  summary.codeMap = await codeMapFor(repo, summary, i.onStep);
   const partial = { number: i.number, title: i.title ?? summary.headTitle, url: i.url, body: i.body, author: i.author, repository: i.repository, base: i.base, head: i.head, baseSha: summary.baseSha, headSha: summary.headSha };
   const dir = newRun(i.root, { ...i.meta, project: i.cfg.name, mode: i.mode, kind: "pr", target: i.headUrl ?? "(building)", prNumber: i.number, baseRef: i.base, headRef: i.head, pr: { ...partial, headUrl: "" } });
   const runId = dir.split(/[\\/]/).pop()!;

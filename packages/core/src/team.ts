@@ -27,7 +27,8 @@ import { cardId, cardLabel, cardNotes, deal, estimate, estimateLine, freshSeed, 
 import { fixArena, saveFixArena, FIX_ARENA_MAX_BUGS } from "./fix-arena.ts";
 import { crowdLine, milestoneHit, outcomeLabel, outcomeOf, placeOf, resolveGoal, summarize, writeCrowd, type CrowdResult, type CrowdUser } from "./crowd.ts";
 import { challengeBrief, challengeState, challengeSummary, needsChallenge, RUBRIC_TEXT, type ChallengePolicy } from "./challenge.ts";
-import { ChangeImpactOutput, fallbackPlan, planFromImpact, prVerdict, saveChange, type ChangePlan, type ChangeSummary, type PrInfo } from "./pr/change.ts";
+import { ChangeImpactOutput, codeMapBrief, fallbackPlan, planFromImpact, prVerdict, saveChange, type ChangePlan, type ChangeSummary, type PrInfo } from "./pr/change.ts";
+import { routeLabel } from "./codegraph.ts";
 
 // ---------- agent catalogue ----------
 
@@ -814,6 +815,7 @@ export class Team {
       info.body ? `Description: ${info.body.slice(0, 1500)}` : "",
       `Head build (test this): ${info.headUrl}. ${info.baseUrl ? `Base build (only the Reviewer opens it, to check whether a bug was already there): ${info.baseUrl}.` : "No base build: every bug counts as new."}`,
       `Changed files (${summary.files.length}, +${summary.additions} / -${summary.deletions}): ${summary.files.slice(0, 40).map((f) => `${f.path} (${f.status}, ${f.class})`).join("; ")}.`,
+      summary.codeMap?.routes.length ? `Pages and endpoints the change reaches (from ${summary.codeMap.engine}'s map of the code): ${summary.codeMap.routes.slice(0, 20).map((r) => `${routeLabel(r)} (${r.file}:${r.line})`).join("; ")}.` : "",
       plan ? `## Change plan (${plan.source === "code" ? "decided by Tripwire's rules" : plan.source === "change-impact" ? "from the Change Impact agent" : "fallback"})\nRisk: ${plan.risk}. ${plan.riskReason}\n${plan.agents.map((a) => `- ${a.type}: scope ${a.scope.join("; ")}. Success: ${a.successCriteria.join("; ")}. Why: ${a.why}`).join("\n")}\nOnly these types can be spawned: ${plan.allowedTypes.join(", ")} (recon only for the touched areas). Anything else is refused; list it as uncovered.` : "",
       plan && Object.keys(plan.fixHints).length ? `Fix hints for bug reports: ${JSON.stringify(plan.fixHints).slice(0, 2500)}` : "",
       "Verdict rules (checked in code): FAIL when a new High or Critical bug is confirmed, WARN for only new Medium or Low, PASS for none. A bug the Reviewer reproduces on the base build was already there and does not count.",
@@ -842,6 +844,7 @@ export class Team {
       "Map this change to features and recommend the agents to test it.",
       `Pull request${pr.info.number ? ` #${pr.info.number}` : ""}${pr.info.title ? `: ${pr.info.title}` : ""}${pr.info.body ? `\nDescription: ${pr.info.body.slice(0, 1500)}` : ""}`,
       `Changed files: ${pr.summary.files.map((f) => `${f.path} (${f.status}, +${f.additions}/-${f.deletions}, ${f.class})`).join("; ")}.`,
+      codeMapBrief(pr.summary),
     ].join("\n\n");
     let impact: z.infer<typeof ChangeImpactOutput> | undefined;
     let result: AgentResult | undefined;

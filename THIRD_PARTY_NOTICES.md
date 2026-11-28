@@ -41,6 +41,7 @@ SIL Open Font License, Version 1.1. The licence text is in `packages/core/assets
 ## Referenced, not included
 
 - REST Assured (Apache-2.0, https://github.com/rest-assured/rest-assured). Tripwire writes test files that use it. Its code is not in this repository; Maven fetches it when those tests run. Apache Maven (Apache-2.0) and a Java kit are tools you install yourself; Tripwire only starts them.
+- CodeGraph (MIT, https://github.com/colbymchenry/codegraph). An optional code map you install yourself; Tripwire runs its `sync` command and reads the map it keeps in a project's `.codegraph/` folder. None of its code is in this repository.
 - 0security (MIT or Apache-2.0, https://github.com/0sec-labs/0security). An optional security engine you install yourself; Tripwire finds it and starts it for `tripwire security`. None of its code is in this repository, and its source-available `enterprise/` folder is not used. Its list of risks in AI tool settings files inspired the rules of Tripwire's own check, which were written separately.
 
 ## Design inspiration
@@ -414,7 +415,7 @@ for the platform this file was generated on.
 - dot-prop 10.2.0
 - dunder-proto 1.0.1
 - ee-first 1.1.1
-- effect 3.20.0
+- effect 3.22.4
 - emoji-regex 10.6.0
 - empathic 2.0.0
 - encodeurl 2.0.3
