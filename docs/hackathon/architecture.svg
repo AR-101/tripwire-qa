@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <title>Tripwire QA on Gemini: architecture</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <style>
+      .box{fill:#fff;stroke:#334155;stroke-width:1.5;rx:10}
+      .t{font-size:15px;font-weight:600;fill:#0f172a}
+      .s{font-size:12.5px;fill:#475569}
+      .l{stroke:#475569;stroke-width:1.6;fill:none;marker-end:url(#a)}
+      .d{stroke:#4285F4;stroke-width:1.4;fill:none;stroke-dasharray:5 4;marker-end:url(#a)}
+    </style>
+  </defs>
+  <rect width="1200" height="640" fill="#f8fafc"/>
+  <text x="30" y="40" font-size="22" font-weight="700" fill="#0f172a">Tripwire QA: an AI QA team that runs on Gemini</text>
+  <text x="30" y="64" class="s">DevFest Sri Lanka 2026 · AI Kasthiram · Future of Work</text>
+
+  <!-- Gemini band -->
+  <rect x="30" y="86" width="1140" height="86" rx="12" fill="#e8f0fe" stroke="#4285F4" stroke-width="1.5"/>
+  <text x="48" y="112" class="t" fill="#1a56db">Gemini, through the Gemini API or Vertex AI</text>
+  <rect x="48" y="122" width="520" height="40" rx="8" fill="#fff" stroke="#4285F4"/>
+  <text x="62" y="147" class="s"><tspan font-weight="600" fill="#0f172a">Gemini 3.1 Pro</tspan>  Lead, Skeptic, Reviewer, Recon, video witness, language judge</text>
+  <rect x="590" y="122" width="560" height="40" rx="8" fill="#fff" stroke="#4285F4"/>
+  <text x="604" y="147" class="s"><tspan font-weight="600" fill="#0f172a">Gemini 3.5 Flash</tspan>  testers (smoke, functional, forms, a11y, ...) and report writer</text>
+
+  <!-- Row 1 -->
+  <rect x="30" y="230" width="150" height="70" class="box"/>
+  <text x="46" y="258" class="t">QA tester</text>
+  <text x="46" y="280" class="s">gives a URL</text>
+
+  <rect x="220" y="230" width="170" height="70" class="box"/>
+  <text x="236" y="258" class="t">Lead</text>
+  <text x="236" y="280" class="s">plans, never tests</text>
+
+  <rect x="430" y="200" width="220" height="60" class="box"/>
+  <text x="446" y="225" class="t">Testers</text>
+  <text x="446" y="246" class="s">browser, API, a11y, layout</text>
+
+  <rect x="430" y="276" width="220" height="60" class="box"/>
+  <text x="446" y="301" class="t">Sinhala and Tamil tester</text>
+  <text x="446" y="322" class="s">untranslated, fonts, cut-off, meaning</text>
+
+  <rect x="700" y="230" width="210" height="70" class="box"/>
+  <text x="716" y="256" class="t">Guarded tools</text>
+  <text x="716" y="278" class="s">allowlist · rate limit · kill switch</text>
+
+  <rect x="960" y="230" width="210" height="70" class="box" style="fill:#fef9c3"/>
+  <text x="976" y="258" class="t">Web app under test</text>
+  <text x="976" y="280" class="s">allowlisted targets only</text>
+
+  <path d="M180,265 L218,265" class="l"/>
+  <path d="M390,255 L428,232" class="l"/>
+  <path d="M390,275 L428,304" class="l"/>
+  <path d="M650,230 L698,256" class="l"/>
+  <path d="M650,306 L698,282" class="l"/>
+  <path d="M910,265 L958,265" class="l"/>
+
+  <!-- Row 2: board + challenge -->
+  <rect x="430" y="390" width="220" height="64" class="box"/>
+  <text x="446" y="417" class="t">Findings board</text>
+  <text x="446" y="438" class="s">bugs + screenshots + clips</text>
+  <path d="M540,336 L540,388" class="l"/>
+
+  <rect x="700" y="372" width="470" height="150" rx="12" fill="#fff" stroke="#EA4335" stroke-width="1.5"/>
+  <text x="716" y="398" class="t" fill="#b91c1c">Challenge round: a serious bug must survive</text>
+  <text x="1154" y="398" class="s" text-anchor="end" fill="#1a56db">on Gemini 3.1 Pro</text>
+  <rect x="716" y="412" width="100" height="44" rx="8" fill="#fef2f2" stroke="#EA4335"/>
+  <text x="730" y="439" class="s" fill="#0f172a">Skeptic</text>
+  <rect x="832" y="412" width="100" height="44" rx="8" fill="#fef2f2" stroke="#EA4335"/>
+  <text x="846" y="439" class="s" fill="#0f172a">Defender</text>
+  <rect x="948" y="412" width="100" height="44" rx="8" fill="#fef2f2" stroke="#EA4335"/>
+  <text x="962" y="439" class="s" fill="#0f172a">Reviewer</text>
+  <rect x="716" y="466" width="438" height="44" rx="8" fill="#e8f0fe" stroke="#4285F4"/>
+  <text x="730" y="493" class="s" fill="#0f172a"><tspan font-weight="600">Video witness</tspan>: Gemini watches the clip, says if it shows the bug and when</text>
+  <path d="M816,434 L830,434" class="l"/>
+  <path d="M932,434 L946,434" class="l"/>
+  <path d="M1048,434 L1100,434 L1100,464" class="l"/>
+  <path d="M650,422 L698,422" class="l"/>
+
+  <!-- Row 3: verdict + report -->
+  <rect x="430" y="550" width="220" height="64" class="box"/>
+  <text x="446" y="577" class="t">Verdict</text>
+  <text x="446" y="598" class="s">computed in code, not by a model</text>
+  <path d="M700,522 L652,560" class="l"/>
+
+  <rect x="30" y="550" width="360" height="64" class="box" style="fill:#ecfdf5"/>
+  <text x="46" y="577" class="t">Report</text>
+  <text x="46" y="598" class="s">bugs with proof · models at work · time saved · Gemini cost</text>
+  <path d="M430,582 L392,582" class="l"/>
+
+  <!-- Gemini links -->
+  <path d="M305,172 L305,228" class="d"/>
+  <path d="M620,172 L620,198" class="d"/>
+  
+</svg>

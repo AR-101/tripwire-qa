@@ -26,6 +26,15 @@ Tripwire QA runs on your computer. You point it at a web app you are allowed to 
 - **Tests pull requests.** It reads the diff, sends only the agents the change needs, re-checks every bug on the base branch so old bugs do not fail your PR, and posts PASS, WARN or FAIL as a comment and a check.
 - **Stays on your machine.** Runs, evidence and reports are local files. The only traffic that leaves is to the site under test and the AI provider you picked.
 
+## New for DevFest Sri Lanka 2026
+
+- **Gemini runs the team by default.** Gemini 3.1 Pro leads, attacks and judges; Gemini 3.5 Flash tests. Through the Gemini API or Vertex AI. The report shows which model did what.
+- **[Video witness](docs/challenge.md#the-video-witness).** Gemini watches each serious bug's clip and says whether it shows the bug, and at which second.
+- **[Sinhala and Tamil tester](playbooks/sinhala-tamil.md).** Finds English left on the page, fonts that fail, cut-off text and wrong translations, with Gemini reading like a native speaker.
+- **[Time saved, measured](docs/time-saved.md).** Every report ends with the hand-testing time the run replaced, how long it took and what it cost on Gemini.
+
+The submission kit is in [docs/hackathon](docs/hackathon/).
+
 ## New in 0.2 and 0.3
 
 - **[Bug challenge round](docs/challenge.md).** Serious bugs must survive an attack and a fresh reproduction before they count. A bug that never got its challenge cannot leave a run Ready.
