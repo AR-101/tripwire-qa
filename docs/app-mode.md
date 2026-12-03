@@ -71,6 +71,17 @@ How the models are picked when you set nothing:
 
 `pnpm tripwire doctor` prints the team line (who runs on which model, and through which service), and every App mode report has a **Models at work** section: each model, what it did, its calls, tokens and cost.
 
+## Gemini through the Gemini API or Vertex AI
+
+Tripwire reaches Gemini one of two ways. Both run the same models; the report and `doctor` name the one that was used.
+
+| Way in | Put in `.env` | Who pays |
+|---|---|---|
+| Gemini API | `GEMINI_API_KEY` (from aistudio.google.com) | the AI Studio key's account |
+| Vertex AI | `GOOGLE_GENAI_USE_VERTEXAI=true`, `GOOGLE_CLOUD_PROJECT=<project id>`, optionally `GOOGLE_CLOUD_LOCATION` (default `global`) | the Google Cloud project's billing, including Google Cloud credits |
+
+Vertex AI signs in with gcloud's application-default credentials, so there is no key to paste: install the Google Cloud CLI, run `gcloud auth application-default login` once, and make sure the project has the Vertex AI API turned on. When Vertex AI is switched on it wins over a Gemini API key. `pnpm tripwire doctor` says if the project id or the sign-in is missing.
+
 ## Override with `models`
 
 `models` in `tripwire.config.ts` takes five keys: `lead`, `strong`, `cheap`, `reviewer`, `fallback`. Each value is written `provider:model`. Any key you leave out keeps its default.

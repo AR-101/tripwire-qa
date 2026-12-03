@@ -1,6 +1,7 @@
 // A few-second check that the models a run will use can be reached, before any agent starts.
 // It costs nothing: keys are only checked for presence, and Ollama is asked which models it has.
 import type { ProviderId } from "./types.ts";
+import { googleIssues } from "./google.ts";
 
 export interface ModelRef { provider: ProviderId; model: string }
 export interface PreflightIssue { provider: ProviderId; model: string; problem: string; fix: string }
@@ -36,6 +37,8 @@ export async function preflightModels(models: ModelRef[], env = process.env): Pr
       pulled ??= await ollamaModels(env);
       if (typeof pulled === "string") issues.push({ ...m, problem: `Ollama is not answering at ${ollamaBase(env)} (${pulled})`, fix: "Start Ollama (`ollama serve`), or put a provider key in .env." });
       else if (!pulled.some((p) => sameModel(p, m.model))) issues.push({ ...m, problem: `Ollama does not have the model ${m.model}`, fix: `Run \`ollama pull ${m.model}\`, or pick a model you have in tripwire.config.ts (models).` });
+    } else if (m.provider === "google") {
+      for (const g of googleIssues(env)) issues.push({ ...m, ...g });
     } else if (!KEYS[m.provider].some((k) => env[k])) {
       issues.push({ ...m, problem: `${KEYS[m.provider][0]} is not set`, fix: `Put ${KEYS[m.provider][0]} in .env, or point models at another provider in tripwire.config.ts.` });
     }

@@ -4,7 +4,8 @@ import type { ZodType, z } from "zod";
 import type { ChatInput, LLMProvider, LLMResponse, ProviderId, ProviderOptions } from "./types.ts";
 import { ProviderError } from "./types.ts";
 import { anthropicProvider } from "./anthropic.ts";
-import { googleProvider, googleVia } from "./google.ts";
+import { googleProvider, googleVia, vertexSettings } from "./google.ts";
+export { vertexSettings, googleVia, googleIssues, adcFile } from "./google.ts";
 import { openaiProvider, xaiProvider } from "./openai.ts";
 import { ollamaProvider } from "./ollama.ts";
 import { extractJson } from "./schema.ts";
@@ -35,7 +36,7 @@ export function createProvider(spec: ModelSpec): LLMProvider {
 export function configuredProviders(env = process.env): ProviderId[] {
   const out: ProviderId[] = [];
   if (env.ANTHROPIC_API_KEY) out.push("anthropic");
-  if (env.GOOGLE_API_KEY || env.GEMINI_API_KEY) out.push("google");
+  if (env.GOOGLE_API_KEY || env.GEMINI_API_KEY || vertexSettings(env)) out.push("google");
   if (env.XAI_API_KEY) out.push("xai");
   if (env.OPENAI_API_KEY) out.push("openai");
   out.push("ollama");

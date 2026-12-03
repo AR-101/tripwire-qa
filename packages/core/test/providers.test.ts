@@ -4,6 +4,9 @@ import { test, after, before } from "node:test";
 import assert from "node:assert/strict";
 import { createProvider, checkProvider, ModelRouter, ProviderError, CostTracker, type LLMProvider, type ProviderId } from "../src/index.ts";
 import { startMock } from "./mock-providers.ts";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 let mock: Awaited<ReturnType<typeof startMock>>;
 before(async () => { mock = await startMock({ badJsonOnce: new Set(["google", "gpt-5-mini"]) }); });
@@ -119,4 +122,27 @@ test("router: with no fallback, retries a dropped connection with backoff, then 
   calls = 0;
   await assert.rejects(new ModelRouter(bad).chat({ system: "s", messages: [{ role: "user", content: "hi" }] }), /404/);
   assert.equal(calls, 1);
+});
+
+test("google: Gemini API by key, or Vertex AI on a Google Cloud project, named in doctor and the report", async () => {
+  const { vertexSettings, googleVia, googleIssues, configuredProviders, preflightModels } = await import("../src/index.ts");
+  const none = mkdtempSync(join(tmpdir(), "tw-adc-none-"));
+  const signedIn = mkdtempSync(join(tmpdir(), "tw-adc-"));
+  writeFileSync(join(signedIn, "application_default_credentials.json"), "{}");
+  const noAdc = { APPDATA: none, CLOUDSDK_CONFIG: none };
+
+  assert.equal(vertexSettings({ GEMINI_API_KEY: "k" }), null);
+  assert.equal(googleVia({ GEMINI_API_KEY: "k" }), "Gemini API");
+  assert.deepEqual(googleIssues({ GEMINI_API_KEY: "k" }), []);
+  assert.match(googleIssues({})[0].problem, /GEMINI_API_KEY is not set/);
+
+  const vertex = { GOOGLE_GENAI_USE_VERTEXAI: "true", GOOGLE_CLOUD_PROJECT: "tripwire-demo", ...noAdc };
+  assert.deepEqual(vertexSettings(vertex), { project: "tripwire-demo", location: "global" });
+  assert.equal(googleVia(vertex), "Vertex AI (project tripwire-demo, global)");
+  assert.ok(configuredProviders(vertex).includes("google"));
+  assert.match(googleIssues(vertex)[0].fix, /gcloud auth application-default login/);
+  assert.match(googleIssues({ GOOGLE_GENAI_USE_VERTEXAI: "1", ...noAdc }).map((i) => i.problem).join(" "), /GOOGLE_CLOUD_PROJECT is not set/);
+  assert.deepEqual(googleIssues({ ...vertex, CLOUDSDK_CONFIG: signedIn }), []);
+  assert.deepEqual(await preflightModels([{ provider: "google", model: "gemini-3.5-flash" }], { ...vertex, CLOUDSDK_CONFIG: signedIn, GOOGLE_CLOUD_LOCATION: "us-central1" }), []);
+  assert.equal(googleVia({ ...vertex, GOOGLE_CLOUD_LOCATION: "us-central1" }), "Vertex AI (project tripwire-demo, us-central1)");
 });
