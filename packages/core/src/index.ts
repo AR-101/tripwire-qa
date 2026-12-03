@@ -50,6 +50,7 @@ export { McpConnection, McpError, withMcp, describeServer, checkServerConfig, re
 export { reaTools, reaEnabled, reaServer, closeRea, summarizeInspection, REA_PACKAGE } from "./tools/rea.ts";
 export * from "./arena/index.ts";
 export * from "./challenge.ts";
+export { timeSaved, writeTimeSaved, loadHandTimes, hoursText, HAND_TIMES_FILE, type TimeSaved, type TimeSavedRow, type HandTime } from "./timesaved.ts";
 export { witnessBugs, witnessLine, witnessResult, WitnessOutput, WITNESS_ID, WITNESS_MAX_BYTES, type WitnessSummary } from "./witness.ts";
 export * from "./crowd.ts";
 export * from "./fix-arena.ts";

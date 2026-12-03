@@ -5,6 +5,9 @@ import { makeClips, readClips, type Clip } from "./clips.ts";
 import { writeBugFiles, type Feedback } from "./bugfile.ts";
 import { renderReport } from "./report.ts";
 import { exportPdf } from "./pdf.ts";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { writeTimeSaved } from "./timesaved.ts";
 
 export interface BuildResult {
   clips: Clip[];
@@ -25,6 +28,7 @@ export async function buildReport(dir: string, opts: { pdf?: boolean; clips?: bo
   } else clips = readClips(dir);
   let bugFiles = 0;
   try { bugFiles = writeBugFiles(dir, { feedback: opts.feedback, clips }).length; } catch (e) { errors.push(`bug files: ${msg(e)}`); }
+  try { const root = join(dir, "..", ".."); writeTimeSaved(dir, existsSync(join(root, "tripwire.config.ts")) ? root : undefined); } catch (e) { errors.push(`time saved: ${msg(e)}`); }
   let html = "";
   try { html = renderReport(dir, { feedback: opts.feedback, clips }); } catch (e) { errors.push(`report.html: ${msg(e)}`); }
   let pdf: BuildResult["pdf"] = null;

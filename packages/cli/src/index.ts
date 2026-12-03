@@ -311,12 +311,17 @@ async function appRun(root: string, cfg: import("@tripwire/core").TripwireConfig
   const c = res.cost;
   line("run", `verdict ${res.verdict}, ${res.confirmed.length} confirmed bugs, $${c.totalUsd} (${c.budgetUsedPct}% of budget), ${c.totalTokens} tokens`);
   for (const b of res.confirmed) line("run", `  ${b.id} ${b.severity ?? ""} ${b.title}`);
+  let saved: import("@tripwire/core").TimeSaved | null = null;
+  try {
+    saved = core.timeSaved(team.run.dir, root);
+    line("run", `time saved: about ${core.hoursText(saved.handMinutes)} of hand testing done in ${saved.tripwireMinutes !== null ? core.hoursText(saved.tripwireMinutes) : "n/a"}${saved.faster ? ` (${saved.faster}x faster)` : ""}${saved.geminiUsd !== null ? `, Gemini cost $${saved.geminiUsd}` : ""}`);
+  } catch { /* the report has it too */ }
   const notified = await core.notifyOnFinish(team.run.dir, cfg, root);
   for (const n of notified) line("run", `notify ${n.server}: ${n.ok ? n.message : `failed: ${n.message}`}`);
   const fails = failOn === "never" ? false
     : ["Not ready", "Incomplete", "FAIL", "INCOMPLETE"].includes(res.verdict) || (failOn === "risks" && ["Ready with risks", "WARN"].includes(res.verdict));
   if (fails) process.exitCode = 1;
-  if (json) return out({ run: rel(root, team.run.dir), verdict: res.verdict, failed: fails, bugs: res.confirmed.map((b) => ({ id: b.id, severity: b.severity, title: b.title })), cost: c, report: res.report ? rel(root, res.report) : null, notified });
+  if (json) return out({ run: rel(root, team.run.dir), verdict: res.verdict, failed: fails, timeSaved: saved && { handMinutes: saved.handMinutes, tripwireMinutes: saved.tripwireMinutes, faster: saved.faster, geminiUsd: saved.geminiUsd }, bugs: res.confirmed.map((b) => ({ id: b.id, severity: b.severity, title: b.title })), cost: c, report: res.report ? rel(root, res.report) : null, notified });
   return out(res.report ? rel(root, res.report) : "no report written");
 }
 

@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { boardState } from "./board.ts";
 import { agentName, collectBugs, finderOf, readFixGuides, SAFE_EVIDENCE, type BugContext, type Feedback } from "./bugfile.ts";
 import { readClips, type Clip } from "./clips.ts";
+import { timeSaved, hoursText } from "./timesaved.ts";
 
 // Quotes are escaped too: report text often quotes the page under test, and a quote
 // inside a link target must never turn into a new HTML attribute.
@@ -514,6 +515,23 @@ ${roles.length ? `<p>${roles.map((r) => `<b>${esc(r.role)}</b>: <code>${esc(r.mo
 ${shares.size ? `<div class="scroll"><table><thead><tr><th>Model</th><th>Through</th><th>What it did</th><th>Calls</th><th>Tokens</th><th>Cost</th></tr></thead>
 <tbody>${[...shares].sort((a, b) => b[1].calls - a[1].calls).map(([m, r]) => `<tr><td><code>${esc(m.replace(/^[a-z]+:/, ""))}</code></td><td>${esc(viaOf(m))}</td><td>${esc([...new Set(r.agents)].join(", "))}</td><td>${r.calls}</td><td>${tokens(r.tokens)}</td><td>${r.cost === null ? "not priced" : money(r.cost)}</td></tr>`).join("")}</tbody></table></div>` : ""}` : "";
 
+  // ----- time saved, measured (the last section of every report) -----
+  const projectRoot = join(dir, "..", "..");
+  const ts = (() => { try { return timeSaved(dir, existsSync(join(projectRoot, "tripwire.config.ts")) ? projectRoot : undefined); } catch { return null; } })();
+  const timeHtml = ts && ts.rows.length ? `
+<section class="timesaved" id="time-saved">
+<h2>Time saved</h2>
+<div class="tiles">${[
+    ["Bugs found", String(ts.bugs), `${ts.findings} finding${ts.findings === 1 ? "" : "s"} in all`],
+    ["By hand", hoursText(ts.handMinutes), "a tester's estimated time for the same checks"],
+    ["Tripwire took", ts.tripwireMinutes !== null ? hoursText(ts.tripwireMinutes) : "n/a", ts.faster ? `${ts.faster}x faster` : ""],
+    ["Gemini cost", ts.geminiUsd !== null ? money(ts.geminiUsd) : "n/a", ts.totalUsd !== null && ts.geminiUsd !== null && Math.abs(ts.totalUsd - ts.geminiUsd) > 0.0001 ? `${money(ts.totalUsd)} with other models` : ts.geminiUsd === null ? "no Gemini calls recorded" : "the whole run"],
+  ].map(([k, v, s]) => `<div class="tile"><small>${esc(k)}</small><b>${esc(v)}</b><span>${esc(s)}</span></div>`).join("")}</div>
+<div class="scroll"><table><thead><tr><th>Check</th><th>What is counted</th><th>Count</th><th>Minutes each</th><th>By hand</th></tr></thead>
+<tbody>${ts.rows.map((r) => `<tr><td>${esc(r.key)}</td><td>${esc(r.counted)}</td><td>${r.count}</td><td>${r.each}</td><td>${esc(hoursText(r.minutes))}</td></tr>`).join("")}</tbody></table></div>
+<p class="muted">Minutes per check come from <code>${esc(ts.source)}</code>, a written estimate anyone can read and change. Counts come from this run's own step log, evidence and board.${ts.notes.map((n) => ` ${esc(n)}`).join("")}</p>
+</section>` : "";
+
   const changeHtml = pr && change ? (() => {
     const s = change.summary, plan = change.plan;
     const areas = (change.impact?.changedAreas ?? []).filter((a) => !a.noise);
@@ -554,6 +572,7 @@ ${qualityHtml}
 ${modelsHtml}
 ${teamHtml}
 ${otherHtml}
+${timeHtml}
 <p class="foot">Made by Tripwire QA from run ${esc(run.id ?? "")}. Every confirmed bug above was seen through a tool and carries evidence. Links open files from the run folder: keep this report next to its <code>evidence</code> folder.</p>
 </main></body></html>`;
 }
