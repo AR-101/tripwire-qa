@@ -58,15 +58,18 @@ Each agent type runs on a tier. The tier decides which model it gets.
 | Role | Tier | Agents |
 |---|---|---|
 | `lead` | strong unless you set `models.lead` | The Lead |
-| `strong` | strong | recon, exploratory, change-impact |
+| `strong` | strong | recon, exploratory, change-impact, skeptic |
 | `reviewer` | its own slot | reviewer |
-| `cheap` | cheap | smoke, functional, regression, end-to-end, usability-accessibility, cross-browser, api, performance, payments, forms, security-hygiene, report, skeptic, crowd users |
+| `cheap` | cheap | smoke, functional, regression, end-to-end, usability-accessibility, cross-browser, api, performance, payments, forms, security-hygiene, report, crowd users |
 
 How the models are picked when you set nothing:
 
-- The primary provider is the first one with a key, in this order: Anthropic, Google, OpenAI, xAI. No key means Ollama.
+- The primary provider is the first one with a key, in this order: Google (Gemini), Anthropic, OpenAI, xAI. No key means Ollama.
 - `strong` and `cheap` are the primary provider's defaults. `lead` is the strong model.
-- If a second provider has a key, the Reviewer uses that provider's strong model, so bugs are checked by a different model than the one that found them. Otherwise it uses the strong model.
+- With a Gemini key, Gemini runs the whole team: Gemini 3.1 Pro for the Lead, Recon, the Exploratory breaker, the Skeptic and the Reviewer, Gemini 3.5 Flash for the other testers and the report writer.
+- With another primary provider, if a second provider has a key, the Reviewer uses that provider's strong model, so bugs are checked by a different model than the one that found them. Otherwise it uses the strong model.
+
+`pnpm tripwire doctor` prints the team line (who runs on which model, and through which service), and every App mode report has a **Models at work** section: each model, what it did, its calls, tokens and cost.
 
 ## Override with `models`
 

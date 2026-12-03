@@ -26,6 +26,11 @@ function toWire(messages: Message[]): Content[] {
   return out;
 }
 
+/** The service Google calls go through. */
+export function googleVia(_env: Record<string, string | undefined> = process.env): string {
+  return "Gemini API";
+}
+
 const STOP: Record<string, StopReason> = { STOP: "end", MAX_TOKENS: "max_tokens", SAFETY: "refusal", PROHIBITED_CONTENT: "refusal", BLOCKLIST: "refusal" };
 
 export function googleProvider(opts: ProviderOptions): LLMProvider {

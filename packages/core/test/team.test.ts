@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, existsSync, cpSync, readdirSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
-import { Team, boardState, resolveModels, type LLMProvider, type LLMResponse, type TripwireConfig } from "../src/index.ts";
+import { Team, boardState, resolveModels, rolesLine, type LLMProvider, type LLMResponse, type TripwireConfig } from "../src/index.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const PORT = 4197;
@@ -206,14 +206,20 @@ test("team: spawning stops at 85% of the budget, and stop/kill end agents", { ti
   assert.throws(() => team.spawn({ type: "hacker", scope: ["/"], successCriteria: ["x"] }), /Unknown agent type/);
 });
 
-test("models: reviewer on a different provider when one is configured", () => {
+test("models: Gemini runs the team by default; other providers keep a second-provider reviewer", () => {
   const one = resolveModels(cfg, { ANTHROPIC_API_KEY: "x" });
   assert.equal(one.cheap.model, "claude-haiku-5-5");
   assert.equal(one.lead.model, "claude-opus-5-5");
   assert.equal(one.reviewer.provider, "anthropic");
   const two = resolveModels(cfg, { ANTHROPIC_API_KEY: "x", GOOGLE_API_KEY: "y" });
-  assert.equal(two.reviewer.provider, "google");
-  assert.equal(two.fallback?.provider, "google");
+  assert.equal(two.lead.model, "gemini-3.1-pro-preview");
+  assert.equal(two.cheap.model, "gemini-3.5-flash");
+  assert.equal(two.reviewer.model, "gemini-3.1-pro-preview");
+  assert.equal(two.fallback?.provider, "anthropic");
+  const gem = resolveModels(cfg, { GEMINI_API_KEY: "y" });
+  assert.match(rolesLine(gem), /^Lead, Skeptic, Recon, Exploratory, Reviewer: google:gemini-3\.1-pro-preview · Testers: google:gemini-3\.5-flash$/);
+  const three = resolveModels(cfg, { ANTHROPIC_API_KEY: "x", OPENAI_API_KEY: "z" });
+  assert.equal(three.reviewer.provider, "openai");
   const pinned = resolveModels({ ...cfg, models: { cheap: "anthropic:claude-haiku-5-5", lead: "anthropic:claude-sonnet-5-5" } }, {});
   assert.equal(pinned.lead.model, "claude-sonnet-5-5");
 });
@@ -226,6 +232,12 @@ test("team: a Lead that fails gives an Incomplete verdict, never Ready", { timeo
   assert.equal(res.verdict, "Incomplete");
   const run = JSON.parse(readFileSync(join(res.dir, "run.json"), "utf8"));
   assert.equal(run.verdict, "Incomplete");
+  // The report says which model did what.
+  assert.equal(run.roles.length, 4);
+  assert.match(run.roles[0].role, /^Lead$/);
+  const html = readFileSync(join(res.dir, "report.html"), "utf8");
+  assert.match(html, /Models at work/);
+  assert.match(html, /<code>scripted<\/code><\/td><td>[^<]*<\/td><td>Report/);
   assert.throws(() => resolveModels({ ...cfg, models: { default: "anthropic:claude-haiku" } }, {}), /Unknown key\(s\) in config models: default/);
 });
 

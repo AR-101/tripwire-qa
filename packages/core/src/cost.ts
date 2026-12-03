@@ -3,7 +3,9 @@
 import type { ProviderId, Usage } from "./llm/types.ts";
 import { costOf, type Price } from "./llm/pricing.ts";
 
-export interface AgentCost { agentId: string; calls: number; usage: Usage; costUsd: number; unpriced: string[] }
+/** Calls, tokens and cost one agent ran on one model ("google:gemini-3.5-flash"). */
+export interface ModelShare { calls: number; tokens: number; costUsd: number | null }
+export interface AgentCost { agentId: string; calls: number; usage: Usage; costUsd: number; unpriced: string[]; byModel?: Record<string, ModelShare> }
 
 export class CostTracker {
   readonly budgetUsd?: number;
@@ -24,6 +26,12 @@ export class CostTracker {
     for (const k of Object.keys(u) as (keyof Usage)[]) a.usage[k] += u[k];
     const c = costOf(provider, model, u, this.overrides);
     if (c === null) { if (!a.unpriced.includes(model)) a.unpriced.push(model); } else a.costUsd += c;
+    const key = `${provider}:${model}`;
+    const share = (a.byModel ??= {})[key] ?? { calls: 0, tokens: 0, costUsd: 0 };
+    share.calls++;
+    share.tokens += u.inputTokens + u.outputTokens + u.cacheReadTokens + u.cacheWriteTokens;
+    share.costUsd = c === null || share.costUsd === null ? null : share.costUsd + c;
+    a.byModel[key] = share;
     this.agents.set(agentId, a);
     this.onChange?.(this.snapshot());
   }

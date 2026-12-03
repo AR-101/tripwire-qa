@@ -14,7 +14,7 @@ import { PLAYBOOK_SECTIONS } from "./playbooks.ts";
 import { buildReport } from "./reporting.ts";
 import { saveFixGuides } from "./bugfile.ts";
 import { agentContext, buildSystem, runAgent, startRun, type AgentEvent, type AgentResult, type RunHandle } from "./runner.ts";
-import { ModelRouter, configuredProviders, createProvider, DEFAULT_MODELS, type ModelSpec, type ProviderId, type LLMProvider } from "./llm/index.ts";
+import { ModelRouter, configuredProviders, createProvider, providerVia, DEFAULT_MODELS, type ModelSpec, type ProviderId, type LLMProvider } from "./llm/index.ts";
 import { defineTool, type Tool, type ToolContext } from "./tools/registry.ts";
 import { browserTools, browserEngines, ENGINES, installHint, type BrowserName } from "./tools/browser.ts";
 import { netTools } from "./tools/net.ts";
@@ -60,7 +60,7 @@ export const AGENT_TYPES: Record<string, AgentType> = {
   "security-hygiene": { tier: "cheap", tools: [...BROWSER, "api.request", "crawl.sitemap", ...TESTER_BOARD], stepBudget: 25 },
   reviewer: { tier: "strong", tools: [...BROWSER, SECOND, "api.request", "verify.exportApiTests", "findings.review", "findings.judge", "findings.challenge", ...TESTER_BOARD], stepBudget: 20 },
   // The Skeptic attacks findings in the challenge round. It can look at the product but cannot post, defend or judge.
-  skeptic: { tier: "cheap", tools: [...BROWSER, "api.request", "findings.attack", "findings.challenge", "findings.list"], stepBudget: 25 },
+  skeptic: { tier: "strong", tools: [...BROWSER, "api.request", "findings.attack", "findings.challenge", "findings.list"], stepBudget: 25 },
 };
 
 /** Agent types Tripwire starts itself. The Lead cannot spawn them. */
@@ -89,18 +89,40 @@ export function resolveModels(cfg: TripwireConfig, env = process.env): ModelPlan
   const m = (cfg.models ?? {}) as Record<string, string>;
   const unknown = Object.keys(m).filter((k) => !["lead", "strong", "cheap", "reviewer", "fallback"].includes(k));
   if (unknown.length) throw new Error(`Unknown key(s) in config models: ${unknown.join(", ")}. Use lead, strong, cheap, reviewer or fallback.`);
-  const order: ProviderId[] = ["anthropic", "google", "openai", "xai", "ollama"];
+  // Gemini runs the team by default: Pro for the Lead, Recon, the breaker, the Skeptic and the Reviewer, Flash for the testers.
+  const order: ProviderId[] = ["google", "anthropic", "openai", "xai", "ollama"];
   const have = configuredProviders(env);
   const primary = order.find((p) => have.includes(p) && p !== "ollama") ?? "ollama";
   const other = order.find((p) => have.includes(p) && p !== primary && p !== "ollama");
   const strong = m.strong ? parseModel(m.strong) : { provider: primary, model: DEFAULT_MODELS[primary].strong };
   const cheap = m.cheap ? parseModel(m.cheap) : { provider: primary, model: DEFAULT_MODELS[primary].cheap };
+  // With Gemini the Reviewer stays on Gemini Pro; other providers keep the second-provider Reviewer (spec 9.7).
+  const crossReviewer = other && primary !== "google" ? { provider: other, model: DEFAULT_MODELS[other].strong } : undefined;
   return {
     strong, cheap,
     lead: m.lead ? parseModel(m.lead) : strong,
-    reviewer: m.reviewer ? parseModel(m.reviewer) : other ? { provider: other, model: DEFAULT_MODELS[other].strong } : strong,
+    reviewer: m.reviewer ? parseModel(m.reviewer) : crossReviewer ?? strong,
     fallback: m.fallback ? parseModel(m.fallback) : other ? { provider: other, model: DEFAULT_MODELS[other].cheap } : undefined,
   };
+}
+
+/** Who uses which model in App mode, for `tripwire doctor` and the report. */
+export function teamRoles(plan: ModelPlan): { role: string; model: ModelSpec }[] {
+  const byTier = (t: Tier) => Object.entries(AGENT_TYPES).filter(([k, d]) => d.tier === t && !["skeptic", "reviewer"].includes(k)).map(([k]) => k[0].toUpperCase() + k.slice(1));
+  return [
+    { role: "Lead", model: plan.lead },
+    { role: ["Skeptic", ...byTier("strong")].join(", "), model: plan.strong },
+    { role: "Reviewer (judge)", model: plan.reviewer },
+    { role: `Testers (${byTier("cheap").join(", ").toLowerCase()}) and the report writer`, model: plan.cheap },
+  ];
+}
+
+/** Groups roles that share a model: "Lead, Skeptic, Reviewer: gemini-3.1-pro-preview". */
+export function rolesLine(plan: ModelPlan): string {
+  const names: Record<string, string[]> = {};
+  const short = (r: string) => r.replace(/ \(.*$/, "");
+  for (const { role, model } of teamRoles(plan)) (names[`${model.provider}:${model.model}`] ??= []).push(short(role));
+  return Object.entries(names).map(([m, r]) => `${r.join(", ")}: ${m}`).join(" · ");
 }
 
 // ---------- outputs ----------
@@ -203,7 +225,7 @@ export class Team {
     this.models = opts.models ?? resolveModels(opts.cfg);
     const target = opts.pr?.info.headUrl ?? opts.target ?? opts.cfg.targets[0].url;
     const kind = opts.pr ? "pr" : opts.kind ?? "full";
-    this.run = startRun(opts.root, opts.cfg, { ...opts.meta, kind, target, challenge: opts.pr ? "off" : opts.challenge ?? opts.cfg.challenge ?? "serious", models: this.models, ...(opts.pr ? { pr: opts.pr.info } : {}) }, { usd: opts.budgetUsd ?? opts.cfg.budgetUsd ?? 5 }, opts.runDir);
+    this.run = startRun(opts.root, opts.cfg, { ...opts.meta, kind, target, challenge: opts.pr ? "off" : opts.challenge ?? opts.cfg.challenge ?? "serious", models: this.models, roles: teamRoles(this.models).map((r) => ({ role: r.role, model: `${r.model.provider}:${r.model.model}`, via: providerVia(r.model.provider) })), ...(opts.pr ? { pr: opts.pr.info } : {}) }, { usd: opts.budgetUsd ?? opts.cfg.budgetUsd ?? 5 }, opts.runDir);
     this.prPlan = opts.pr?.plan ?? undefined;
   }
 

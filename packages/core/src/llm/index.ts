@@ -4,7 +4,7 @@ import type { ZodType, z } from "zod";
 import type { ChatInput, LLMProvider, LLMResponse, ProviderId, ProviderOptions } from "./types.ts";
 import { ProviderError } from "./types.ts";
 import { anthropicProvider } from "./anthropic.ts";
-import { googleProvider } from "./google.ts";
+import { googleProvider, googleVia } from "./google.ts";
 import { openaiProvider, xaiProvider } from "./openai.ts";
 import { ollamaProvider } from "./ollama.ts";
 import { extractJson } from "./schema.ts";
@@ -40,6 +40,14 @@ export function configuredProviders(env = process.env): ProviderId[] {
   if (env.OPENAI_API_KEY) out.push("openai");
   out.push("ollama");
   return out;
+}
+
+const VIA: Record<ProviderId, string> = { anthropic: "Anthropic API", google: "Gemini API", xai: "xAI API", openai: "OpenAI API", ollama: "Ollama on this machine" };
+
+/** Which service a provider's calls go through, named for the report ("Gemini API" or "Vertex AI" for Google). */
+export function providerVia(provider: ProviderId, env = process.env): string {
+  if (provider === "google") return googleVia(env);
+  return VIA[provider];
 }
 
 export class StructuredOutputError extends Error {

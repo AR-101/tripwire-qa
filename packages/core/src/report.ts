@@ -496,6 +496,24 @@ ${review.map((f) => { const c = clipOf.get(f.id); return `<div class="card" id="
 <div class="scroll"><table><thead><tr><th>Agent</th><th>Model</th><th>Status</th><th>Steps</th><th>Calls</th><th>Tokens</th><th>Cost</th></tr></thead>
 <tbody>${teamRows.map((r) => `<tr><td>${esc(agentName(r.id))}</td><td><code>${esc(String(r.model ?? "").replace(/^[a-z]+:/, ""))}</code></td><td>${esc(r.status ?? "")}</td><td>${r.steps !== undefined ? `${r.steps}${r.budget ? ` / ${r.budget}` : ""}` : ""}</td><td>${r.calls ?? ""}</td><td>${r.tokens ? tokens(r.tokens) : ""}</td><td>${r.cost !== undefined ? money(r.cost) : ""}</td></tr>`).join("")}</tbody></table></div>` : "";
 
+  // ----- which model did what (App mode) -----
+  const shares = new Map<string, { agents: string[]; calls: number; tokens: number; cost: number | null }>();
+  for (const a of cost?.agents ?? []) {
+    for (const [m, sh] of Object.entries((a as { byModel?: Record<string, { calls: number; tokens: number; costUsd: number | null }> }).byModel ?? {})) {
+      const row = shares.get(m) ?? { agents: [], calls: 0, tokens: 0, cost: 0 };
+      row.agents.push(agentName(a.agentId)); row.calls += sh.calls; row.tokens += sh.tokens;
+      row.cost = row.cost === null || sh.costUsd === null ? null : row.cost + sh.costUsd;
+      shares.set(m, row);
+    }
+  }
+  const roles = Array.isArray(run.roles) ? run.roles as { role: string; model: string; via?: string }[] : [];
+  const viaOf = (m: string) => roles.find((r) => r.model === m)?.via ?? (run.via as Record<string, string> | undefined)?.[m.split(":")[0]] ?? "";
+  const modelsHtml = shares.size || roles.length ? `
+<h2>Models at work</h2>
+${roles.length ? `<p>${roles.map((r) => `<b>${esc(r.role)}</b>: <code>${esc(r.model.replace(/^[a-z]+:/, ""))}</code>${r.via ? ` via ${esc(r.via)}` : ""}`).join("<br>")}</p>` : ""}
+${shares.size ? `<div class="scroll"><table><thead><tr><th>Model</th><th>Through</th><th>What it did</th><th>Calls</th><th>Tokens</th><th>Cost</th></tr></thead>
+<tbody>${[...shares].sort((a, b) => b[1].calls - a[1].calls).map(([m, r]) => `<tr><td><code>${esc(m.replace(/^[a-z]+:/, ""))}</code></td><td>${esc(viaOf(m))}</td><td>${esc([...new Set(r.agents)].join(", "))}</td><td>${r.calls}</td><td>${tokens(r.tokens)}</td><td>${r.cost === null ? "not priced" : money(r.cost)}</td></tr>`).join("")}</tbody></table></div>` : ""}` : "";
+
   const changeHtml = pr && change ? (() => {
     const s = change.summary, plan = change.plan;
     const areas = (change.impact?.changedAreas ?? []).filter((a) => !a.noise);
@@ -533,6 +551,7 @@ ${obsHtml}
 ${covHtml}
 ${planHtml}
 ${qualityHtml}
+${modelsHtml}
 ${teamHtml}
 ${otherHtml}
 <p class="foot">Made by Tripwire QA from run ${esc(run.id ?? "")}. Every confirmed bug above was seen through a tool and carries evidence. Links open files from the run folder: keep this report next to its <code>evidence</code> folder.</p>

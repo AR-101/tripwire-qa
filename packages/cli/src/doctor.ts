@@ -74,6 +74,7 @@ export async function doctor(): Promise<Check[]> {
       if (!issues.length && unpriced.length) add("Models", "warn", `App mode will use ${names}, but Tripwire has no price for ${unpriced.join(", ")}`, "Their cost shows as \"not priced\" and the dollar budget cannot stop them. Watch the token count, or pick priced models in tripwire.config.ts (models).");
       else if (!issues.length) add("Models", "ok", `App mode will use ${names}`);
       else add("Models", "warn", `App mode cannot run yet: ${[...new Set(issues.map((i) => i.problem))].join("; ")}`, `${[...new Set(issues.map((i) => i.fix))].join(" ")} Claude Code mode needs none of this.`);
+      add("Team", "ok", `${core.rolesLine(plan)}${[...new Set(refs.map((m) => m.provider))].map((p) => ` · ${p} via ${core.providerVia(p)}`).join("")}`);
     } catch (e) { add("Models", "fail", (e as Error).message.split("\n")[0], "Fix `models` in tripwire.config.ts."); }
   }
 
