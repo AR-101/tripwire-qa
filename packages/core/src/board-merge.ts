@@ -26,7 +26,8 @@ export interface BoardEntry {
   onBase?: "reproduces" | "does not reproduce" | "not checked";
 }
 
-export const isAuthority = (agent: string) => agent === "lead" || /^reviewer(-\d+)?$/.test(agent);
+/** The video witness's ruling is applied by code (witness.ts), so it carries the same weight as a Reviewer's. */
+export const isAuthority = (agent: string) => agent === "lead" || agent === "video-witness" || /^reviewer(-\d+)?$/.test(agent);
 
 const JUDGED = ["type", "severity", "priority", "duplicateOf", "reviewedBy", "reviewNote", "onBase"] as const;
 const RANK: Record<string, number> = { observation: 0, needs_review: 1, bug: 2 };

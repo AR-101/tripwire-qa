@@ -8,9 +8,11 @@ export const PROVIDERS: ProviderId[] = ["anthropic", "google", "xai", "openai", 
 export interface ToolCall { id: string; name: string; input: Record<string, unknown> }
 export interface ToolResult { callId: string; name: string; content: string; isError?: boolean }
 export interface ImagePart { mediaType: "image/png" | "image/jpeg"; base64: string }
+/** A short video. Only the Google adapter sends video; Tripwire never gives one to another provider. */
+export interface VideoPart { mediaType: "video/webm" | "video/mp4"; base64: string }
 
 export type Message =
-  | { role: "user"; content: string; images?: ImagePart[] }
+  | { role: "user"; content: string; images?: ImagePart[]; videos?: VideoPart[] }
   /** `native` keeps the provider's own content (thinking blocks, thought signatures) so it can be replayed unchanged. */
   | { role: "assistant"; text?: string; toolCalls?: ToolCall[]; native?: { provider: ProviderId; model: string; data: unknown } }
   | { role: "tool"; results: ToolResult[] };

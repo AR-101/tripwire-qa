@@ -292,6 +292,8 @@ async function appRun(root: string, cfg: import("@tripwire/core").TripwireConfig
       else if (e.type === "challenge.started") line("run", `challenge round: ${(e.findings as string[]).join(", ")} must survive a Skeptic before ${(e.findings as string[]).length === 1 ? "it counts" : "they count"}`);
       else if (e.type === "challenge.finished") line("run", `challenge round done: ${(e.survived as string[]).length} survived, ${(e.failed as string[]).length} thrown out${(e.notChallenged as string[]).length ? `, ${(e.notChallenged as string[]).length} never challenged` : ""}`);
       else if (e.type === "challenge.warning" || e.type === "report.warning") line("run", String(e.message));
+      else if (e.type === "witness.started") line("run", `video witness: ${String(e.model).replace(/^[a-z]+:/, "")} is watching the bug clips`);
+      else if (e.type === "witness.finished") line("run", `video witness done: ${(e.confirmed as string[]).length} shown on video, ${(e.contradicted as string[]).length} not shown (sent back to review), ${(e.unclear as string[]).length} unclear, ${(e.noClip as string[]).length} with no clip`);
       else if (e.type === "fixarena.started") line("run", `Fix Guide arena for ${(e.findings as string[]).join(", ")}: ${e.estimate}`);
       else if (e.type === "fixarena.done") line("run", `Fix Guide arena ${e.findingId}: ${e.winner ? `won by "${e.winner}"` : "no winner"}. ${String(e.reason).slice(0, 140)}`);
       else if (e.type === "crowd.dealt") line("run", `dealt ${(e.cards as string[]).length} cards (seed ${e.seed}): ${e.estimate}`);
@@ -652,6 +654,19 @@ async function main() {
         }
         return out(core.challengeBrief(dir, p.pos));
       }
+      if (sub === "witness") {
+        // tripwire board witness: Gemini watches the clip of every serious bug that survived and says whether it shows the bug.
+        parseArgs(rest, {}, "board witness");
+        const core = await import("@tripwire/core");
+        const dir = currentRun(root);
+        const issues = core.googleIssues();
+        if (issues.length) throw new Error(`The video witness needs Gemini: ${issues.map((i) => `${i.problem}. ${i.fix}`).join(" ")}`);
+        const provider = core.createProvider({ provider: "google", model: core.DEFAULT_MODELS.google.strong });
+        const warnings: string[] = [];
+        const sum = await core.witnessBugs(dir, provider, { onWarn: (m) => warnings.push(m) });
+        const st = core.challengeState(dir);
+        return out({ via: core.googleVia(), ...sum, warnings, lines: Object.fromEntries([...st.values()].filter((x) => x.witness).map((x) => [x.findingId, core.witnessLine(x.witness!)])) });
+      }
       if (sub === "attack" || sub === "defend" || sub === "judge") {
         const p = parseArgs(rest, { value: ["file", "as"] }, `board ${sub}`);
         const raw = p.val.file ? readFileSync(p.val.file, "utf8") : p.pos.join(" ");
@@ -680,7 +695,7 @@ async function main() {
         }).parse(j);
         return out(core.judgeFinding(dir, by, i.findingId, i));
       }
-      return badSub("board", sub, ["post", "list", "challenge", "attack", "defend", "judge"]);
+      return badSub("board", sub, ["post", "list", "challenge", "attack", "defend", "judge", "witness"]);
     }
     case "accounts": {
       // Test accounts for the run. The list shows roles and emails. Sub-agents in Claude Code mode

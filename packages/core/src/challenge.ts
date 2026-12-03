@@ -30,7 +30,20 @@ export const RulingInput = z.object({ n: z.number().int().min(1), state: z.enum(
 type Line =
   | { kind: "attack"; findingId: string; at: string; by: string; attacks: z.infer<typeof AttackInput>[]; none?: string }
   | { kind: "defense"; findingId: string; at: string; by: string; answers: z.infer<typeof AnswerInput>[] }
-  | { kind: "verdict"; findingId: string; at: string; by: string; reproduced: boolean; freshEvidence: string[]; scores: Scores; rulings: z.infer<typeof RulingInput>[]; reason: string; outcome: ChallengeOutcome };
+  | { kind: "verdict"; findingId: string; at: string; by: string; reproduced: boolean; freshEvidence: string[]; scores: Scores; rulings: z.infer<typeof RulingInput>[]; reason: string; outcome: ChallengeOutcome }
+  | ({ kind: "witness"; findingId: string; at: string; by: string } & WitnessRecord);
+
+/** Gemini's reading of a bug's clip: does the video really show the bug, and when. */
+export interface WitnessRecord {
+  model: string;
+  clip?: string;
+  /** confirms: the clip shows it; contradicts: the clip shows the opposite; unclear: cannot tell; no-clip: nothing to watch. */
+  result: "confirms" | "contradicts" | "unclear" | "no-clip";
+  /** Seconds into the clip where the bug is on screen. */
+  second?: number | null;
+  saw: string;
+  confidence?: "low" | "medium" | "high";
+}
 
 export interface ChallengeState {
   findingId: string;
@@ -41,12 +54,14 @@ export interface ChallengeState {
   scores?: Scores;
   judgedBy?: string;
   reason?: string;
+  witness?: WitnessRecord;
 }
 
 function lines(dir: string): Line[] {
   const f = join(dir, CHALLENGE_FILE);
   return existsSync(f) ? readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Line) : [];
 }
+export const appendChallenge = (dir: string, line: Line) => append(dir, line);
 const append = (dir: string, line: Line) => appendFileSync(join(dir, CHALLENGE_FILE), JSON.stringify(line) + "\n");
 
 /** Where every challenged finding stands. */
@@ -66,6 +81,13 @@ export function challengeState(dir: string): Map<string, ChallengeState> {
         if (t) Object.assign(t, { state: a.decision === "rebut" ? "rebutted" : "conceded", answer: a.answer, answeredBy: l.by, evidence: a.evidence });
       }
       if (s.phase === "attacked") s.phase = "defended";
+    } else if (l.kind === "witness") {
+      const s = map.get(l.findingId);
+      if (!s) continue;
+      const { kind: _k, findingId: _f, at: _a, by: _b, ...w } = l;
+      s.witness = w;
+      // A clip that clearly shows the opposite of the claim sinks the bug, whatever the Reviewer scored.
+      if (w.result === "contradicts" && s.outcome?.survived) s.outcome = { ...s.outcome, survived: false, reason: `The video witness (${w.model}) watched the clip and it does not show the bug: ${w.saw}` };
     } else {
       const s = map.get(l.findingId) ?? { findingId: l.findingId, phase: "judged" as const, attacks: [] };
       for (const r of l.rulings) { const t = s.attacks.find((x) => x.n === r.n); if (t && t.state === "rebutted") t.state = r.state; }

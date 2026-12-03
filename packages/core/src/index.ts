@@ -49,6 +49,7 @@ export { McpConnection, McpError, withMcp, describeServer, checkServerConfig, re
 export { reaTools, reaEnabled, reaServer, closeRea, summarizeInspection, REA_PACKAGE } from "./tools/rea.ts";
 export * from "./arena/index.ts";
 export * from "./challenge.ts";
+export { witnessBugs, witnessLine, witnessResult, WitnessOutput, WITNESS_ID, WITNESS_MAX_BYTES, type WitnessSummary } from "./witness.ts";
 export * from "./crowd.ts";
 export * from "./fix-arena.ts";
 export { securityCheck, importSarif, type SecurityCheckOptions, type SecurityCheckResult } from "./security/check.ts";

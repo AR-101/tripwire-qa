@@ -196,7 +196,10 @@ tripwire board judge --as reviewer-1 '<json>'   {"findingId","reproduced":true,"
                                                  "scores":{"reproduced":0-10,"evidence":0-10,"impact":0-10,"steps":0-10},
                                                  "rulings":[{"n":1,"state":"rebutted|standing"}]}
                                                 Tripwire's rules decide the outcome from the scores.
-Each takes --file f.json instead of inline JSON.`;
+Each takes --file f.json instead of inline JSON.
+tripwire board witness                          the video witness: Gemini watches the clip of every serious bug that
+                                                survived and says whether it shows the bug, and when (needs Gemini).
+                                                A clip that clearly shows the opposite sends the bug back to review.`;
 
 const TOOLS = `Tools (all check the allowlist in tripwire.config.ts; output goes to the active run when there is one)
   a11y URL [--viewport 375x812] [--do "fill:Email=x;click:Log in"] [--label name]

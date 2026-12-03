@@ -10,7 +10,7 @@ A wrong bug report costs more than a missed bug. Send a developer after two bugs
 
 | Role | Who it is | What it may do |
 |---|---|---|
-| Skeptic | A cheap-tier agent with its own playbook, [`playbooks/skeptic.md`](../playbooks/skeptic.md) | Look at the product and attack findings. It cannot post findings, defend or judge. |
+| Skeptic | A strong-tier agent (Gemini Pro by default) with its own playbook, [`playbooks/skeptic.md`](../playbooks/skeptic.md) | Look at the product and attack findings. It cannot post findings, defend or judge. |
 | Defender | A fresh agent that works from the finder's playbook (a functional tester's when the finder was not a browser tester) | Answer each attack: concede, or rebut with evidence it just produced. |
 | Reviewer | The Reviewer, on the `reviewer` model | Re-run the bug from a clean start, rule on each rebuttal, give four scores. |
 
@@ -54,6 +54,23 @@ The total is out of 100. The pass mark is 60. Scores of 9, 8, 6 and 7 come to (9
 4. **The total must reach 60.**
 
 Pass all four and the bug survives: it stays a bug, the fresh evidence is attached and the review note says "Survived the challenge". Fail one and it becomes `needs_review` with the reason, so a person can still look at it but it never counts as confirmed.
+
+## The video witness
+
+One more check runs after the Reviewer. For every serious bug that survived, Gemini watches the bug's clip (the half minute cut from the agents' session videos, see [Getting started](getting-started.md)) together with the claim: title, steps, expected and actual. It answers three things: does the video show the actual result, at which second, and what is on screen at that moment.
+
+Code decides what the answer means:
+
+| Gemini says | What happens |
+|---|---|
+| Yes, it shows the bug | The bug stays confirmed. The bug file and report card say what Gemini saw and link to that second of the clip. |
+| No, with medium or high confidence | The clip shows the opposite of the claim, so the bug does not survive: it goes back to `needs_review` with Gemini's words. |
+| Unclear, or no with low confidence | Noted on the bug, nothing changes. |
+| No clip to watch | Noted, nothing changes. A missing video is never held against a bug. |
+
+Only Gemini can watch video, so the witness runs when a Gemini model is set up (a `GEMINI_API_KEY`, or Vertex AI). It uses the strong model, Gemini Pro by default. A clip is a few thousand tokens, so it costs about a cent per bug. Turn it off with `witness: false` in `tripwire.config.ts`. Every answer is appended to `challenges.jsonl` as a `witness` line, and its cost shows under "video-witness" in the report's Team and cost table.
+
+In Claude Code mode the Lead runs `pnpm tripwire report` (which cuts the clips) and then `pnpm -s tripwire board witness`.
 
 ## What "not challenged" does to a verdict
 

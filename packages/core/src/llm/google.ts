@@ -15,7 +15,7 @@ function toWire(messages: Message[]): Content[] {
   const out: Content[] = [];
   for (const m of messages) {
     if (m.role === "user") {
-      const parts: Part[] = (m.images ?? []).map((i) => ({ inlineData: { mimeType: i.mediaType, data: i.base64 } }));
+      const parts: Part[] = [...(m.videos ?? []), ...(m.images ?? [])].map((i) => ({ inlineData: { mimeType: i.mediaType, data: i.base64 } }));
       parts.push({ text: m.content });
       out.push({ role: "user", parts });
     } else if (m.role === "assistant") {

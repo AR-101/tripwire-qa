@@ -8,6 +8,7 @@
 // Reporter's structured guides (fix-guides.json), then the finder's own hint on the board.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { challengeState, challengeSummary, type ChallengePolicy } from "./challenge.ts";
+import { witnessLine } from "./witness.ts";
 import { agentCards } from "./arena/card-stats.ts";
 import { readFixArena } from "./fix-arena.ts";
 import { join } from "node:path";
@@ -250,7 +251,7 @@ export interface BugContext {
   /** The Fix Guide arena this bug's guide won, when the run had one. */
   fixArena?: { approach: string; score: number; rivals: number; survived: string[]; reason: string };
   /** The challenge round this bug survived, when the run had one. */
-  challenge?: { score: number; reason: string; judgedBy?: string; beaten: { level: string; title: string; answer?: string }[]; conceded: { level: string; title: string }[]; noAttacks?: string };
+  challenge?: { score: number; reason: string; judgedBy?: string; beaten: { level: string; title: string; answer?: string }[]; conceded: { level: string; title: string }[]; noAttacks?: string; witness?: string; witnessSecond?: number | null };
 }
 
 /** The run's challenge policy (run.json). Runs from before the challenge round have none, so it is off for them. */
@@ -315,6 +316,7 @@ export function collectBugs(dir: string, opts: { feedback?: Feedback; clips?: Cl
         score: round.outcome.total, reason: round.outcome.reason, judgedBy: round.judgedBy ? agentName(round.judgedBy) : undefined, noAttacks: round.noAttacks,
         beaten: round.attacks.filter((a) => a.state === "rebutted").map((a) => ({ level: a.level, title: a.title, answer: a.answer })),
         conceded: round.attacks.filter((a) => a.state !== "rebutted").map((a) => ({ level: a.level, title: a.title })),
+        ...(round.witness ? { witness: witnessLine(round.witness), witnessSecond: round.witness.result === "confirms" ? round.witness.second ?? null : null } : {}),
       } } : {}),
     } satisfies BugContext;
   });
@@ -366,6 +368,7 @@ export function renderBugFile(b: BugContext): string {
     if (c.beaten.length) out.push("", "Attacks it beat:", ...c.beaten.map((a) => `- ${a.level}: ${line(a.title)}${a.answer ? `. Answer: ${line(a.answer)}` : ""}`));
     if (c.conceded.length) out.push("", "Points it conceded (none of them fatal):", ...c.conceded.map((a) => `- ${a.level}: ${line(a.title)}`));
     if (!c.beaten.length && !c.conceded.length) out.push("", `The Skeptic found nothing to attack${c.noAttacks ? `: ${line(c.noAttacks)}` : "."}`);
+    if (c.witness) out.push("", `Video witness: ${line(c.witness)}`);
   }
   if (b.likelyCause) out.push("", "### Likely cause", b.likelyCause);
   const g = b.guide;

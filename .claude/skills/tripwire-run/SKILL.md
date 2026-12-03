@@ -79,6 +79,11 @@ Order:
       Re-run it from a clean start, save fresh evidence, then `tripwire board
       judge --as reviewer-N`." Tripwire's rules decide the outcome from its
       scores: a bug that does not survive becomes `needs_review`.
+   4. Run the video witness: `pnpm tripwire report` first (it cuts the bug
+      clips), then `pnpm -s tripwire board witness`. Gemini watches each
+      survivor's clip and says whether it shows the bug, and at which second. A
+      clip that clearly shows the opposite sends the bug back to `needs_review`.
+      Skip this step if no Gemini key or Vertex AI is set up (it says so).
    Never judge, attack or defend yourself. Medium and Low bugs you doubt go to
    `tripwire-reviewer` for an ordinary review (it posts an update with
    `"updates": "F-00X"`). Merge duplicates (the board marks `duplicateOf`).

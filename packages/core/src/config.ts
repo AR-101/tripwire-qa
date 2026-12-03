@@ -52,6 +52,11 @@ export interface TripwireConfig {
    * bug; "off" keeps the single review. Pull request runs use their base-branch check instead.
    */
   challenge?: "serious" | "all" | "off";
+  /**
+   * The video witness: in the challenge round, Gemini watches each surviving serious bug's clip and
+   * says whether it really shows the bug, and when. On by default when a Gemini model is available.
+   */
+  witness?: boolean;
   /** Path to the product's own git repo (read-only). Only the Fix Guide arena uses it outside pull request runs. */
   repo?: string;
   /**

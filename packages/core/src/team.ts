@@ -29,6 +29,7 @@ import { crowdLine, milestoneHit, outcomeLabel, outcomeOf, placeOf, resolveGoal,
 import { challengeBrief, challengeState, challengeSummary, needsChallenge, RUBRIC_TEXT, type ChallengePolicy } from "./challenge.ts";
 import { ChangeImpactOutput, codeMapBrief, fallbackPlan, planFromImpact, prVerdict, saveChange, type ChangePlan, type ChangeSummary, type PrInfo } from "./pr/change.ts";
 import { routeLabel } from "./codegraph.ts";
+import { witnessBugs } from "./witness.ts";
 
 // ---------- agent catalogue ----------
 
@@ -196,6 +197,8 @@ export interface TeamOptions {
   runDir?: string;
   /** The Fix Guide arena for Critical bugs (default: the config's `fixArena`, else off). */
   fixArena?: boolean;
+  /** The video witness in the challenge round; defaults to the config's `witness` (on). */
+  witness?: boolean;
   /** The bug challenge round (default: the config's, else "serious"). Pull request runs keep their base-branch check instead. */
   challenge?: ChallengePolicy;
   /** PR runs: the change, the repo it lives in and the plan (null until Change Impact has mapped it). */
@@ -988,8 +991,28 @@ export class Team {
     } catch (e) {
       this.emit({ type: "challenge.warning", message: `The challenge round stopped early: ${(e as Error).message}` });
     }
+    await this.witness();
     const sum = challengeSummary(this.run.dir, policy);
     this.emit({ type: "challenge.finished", survived: sum.survived, failed: sum.failed, notChallenged: sum.notChallenged });
+  }
+
+  /** The Gemini model that watches clips: the strong model if it is Gemini, else Gemini Pro if a Google key or Vertex is set up. */
+  witnessModel(): ModelSpec | undefined {
+    if (this.models.strong.provider === "google") return this.models.strong;
+    const g = [this.models.lead, this.models.reviewer, this.models.cheap].find((m) => m.provider === "google");
+    if (g) return { provider: "google", model: DEFAULT_MODELS.google.strong };
+    return configuredProviders().includes("google") ? { provider: "google", model: DEFAULT_MODELS.google.strong } : undefined;
+  }
+
+  /** The video witness: one more check in the challenge round (witness.ts). */
+  private async witness() {
+    if ((this.opts.witness ?? this.opts.cfg.witness) === false || this.run.kill.killed || this.run.cost.exhausted) return;
+    const spec = this.witnessModel();
+    const provider = this.opts.providerFor ? this.opts.providerFor("strong", "video-witness") : spec ? createProvider(spec) : undefined;
+    if (!provider) { this.emit({ type: "challenge.warning", message: "The video witness was skipped: it needs Gemini (GEMINI_API_KEY, or Vertex AI)." }); return; }
+    this.emit({ type: "witness.started", model: `${provider.id}:${provider.model}` });
+    const sum = await witnessBugs(this.run.dir, provider, { cost: this.run.cost, signal: undefined, onWarn: (message) => this.emit({ type: "challenge.warning", message }) });
+    this.emit({ type: "witness.finished", ...sum });
   }
 
   /** The Defender uses the finder's playbook when the finder was a tester; otherwise a functional tester's. */
