@@ -19,6 +19,10 @@ export interface ToolContext {
   kill: KillSwitch;
   /** The agent's own browser (created lazily by browser.open). */
   browser: BrowserSession;
+  /** The run's cost tracker, for tools that call a model themselves (lang.check). */
+  cost?: import("../cost.ts").CostTracker;
+  /** The language judge for lang.check: undefined picks Gemini when it is set up; null turns it off (tests). */
+  langJudge?: import("../llm/types.ts").LLMProvider | null;
   /** Tests only: stands in for REA's MCP server (tools/rea.ts starts the real one per run). */
   rea?: { call(tool: string, args: Record<string, unknown>): Promise<{ isError: boolean; text: string; structured?: unknown; raw: unknown }> };
 }

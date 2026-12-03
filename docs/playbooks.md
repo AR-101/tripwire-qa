@@ -9,7 +9,7 @@ A playbook is a Markdown file that tells one kind of agent how to do its job: wh
 | `lead.md` | The Lead: plan, spawn, monitor, review, compile |
 | `recon.md`, `change-impact.md` | Mapping the app, and mapping a diff to features |
 | `smoke.md`, `functional.md`, `regression.md`, `end-to-end.md`, `exploratory.md` | The core testers |
-| `usability-accessibility.md`, `cross-browser.md`, `forms.md`, `payments.md`, `api.md`, `performance.md`, `security-hygiene.md` | The specialists |
+| `usability-accessibility.md`, `cross-browser.md`, `forms.md`, `payments.md`, `api.md`, `performance.md`, `security-hygiene.md`, `sinhala-tamil.md` | The specialists |
 | `reviewer.md`, `report.md` | Confirming bugs, and writing the report |
 | `skeptic.md` | The Skeptic, who attacks serious bugs in the [challenge round](challenge.md) |
 | `crowd-user.md` | One simulated user in a [user crowd](crowd.md). Not a tester: it files nothing. |
@@ -139,6 +139,7 @@ Each built-in type has a default tier and a default step budget (tool calls). Th
 | payments | cheap | 50 |
 | forms | cheap | 50 |
 | security-hygiene | cheap | 25 |
+| sinhala-tamil | cheap (its `lang.check` asks Gemini Pro) | 30 |
 | skeptic | cheap | 25 (in a challenge round: 8 plus 6 per finding) |
 | crowd-user | cheap | its persona's patience (25 when the persona sets none) |
 

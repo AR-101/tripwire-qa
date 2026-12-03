@@ -242,3 +242,48 @@ export async function crawl(root: string, cfg: TripwireConfig, start: string, de
 }
 
 export const fileExists = existsSync;
+
+// ---------- lang ----------
+/** Same check as lang.check in App mode: Sinhala or Tamil, measured by code and read by Gemini. */
+export async function lang(root: string, cfg: TripwireConfig, url: string, opts: { lang: string; compare?: string; viewport?: string; out?: string; label?: string; steps?: string }) {
+  assertAllowed(url, cfg);
+  if (opts.lang !== "si" && opts.lang !== "ta") throw new Error("--lang takes si (Sinhala) or ta (Tamil).");
+  if (opts.compare) assertAllowed(new URL(opts.compare, url).href, cfg);
+  const core = await import("@tripwire/core");
+  const { chromium } = await import("playwright");
+  const [w, h] = (opts.viewport ?? "1440x900").split("x").map(Number);
+  const { browser, guard } = await guardedChromium(chromium, cfg);
+  try {
+    const context = await browser.newContext({ viewport: { width: w, height: h } });
+    await context.route("**/*", (route) => (checkUrl(route.request().url(), cfg).allowed || route.request().url().startsWith("data:") ? route.continue() : route.abort()));
+    const page = await context.newPage();
+    const failed: string[] = [];
+    page.on("response", (r) => { if (r.status() >= 400) failed.push(`${r.status()} ${r.url()}`); });
+    await page.goto(url, { waitUntil: "networkidle" });
+    const dialogs = await runSteps(page, opts.steps, url, cfg);
+    await page.evaluate(() => document.fonts.ready.then(() => true)).catch(() => true);
+    const scan = await page.evaluate(core.langScan, opts.lang as "si" | "ta");
+    const label = opts.label ?? `lang-${new URL(url).pathname.replace(/\W+/g, "-").replace(/^-|-$/g, "") || "home"}-${opts.lang}-${w}`;
+    const shotDir = opts.out ?? (await import("node:os")).tmpdir();
+    mkdirSync(join(shotDir, "evidence"), { recursive: true });
+    const shot = join(shotDir, "evidence", `${label}.png`);
+    await page.screenshot({ path: shot, fullPage: true });
+    let english: string[] | undefined;
+    if (opts.compare) {
+      const other = await context.newPage();
+      await other.goto(new URL(opts.compare, url).href, { waitUntil: "domcontentloaded" });
+      english = (await other.evaluate(() => document.body.innerText)).split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 300);
+      await other.close();
+    }
+    const judge = core.langJudgeProvider();
+    let judged: import("@tripwire/core").LangCheckResult["judged"];
+    if (!judge) judged = { skipped: "Gemini is not set up (GEMINI_API_KEY or Vertex AI), so only the measured checks ran. Judge meaning and naturalness yourself and mark those findings needs_review." };
+    else {
+      try { judged = await core.judgeLanguage(judge, scan, { screenshot: shot, english }); }
+      catch (e) { judged = { skipped: `The language judge did not answer: ${(e as Error).message.slice(0, 200)}` }; }
+    }
+    const result = core.langResult(scan, judged);
+    const json = core.writeLangEvidence(opts.out, label, result, scan);
+    return { ...result, ...(failed.length ? { failedRequests: failed.slice(0, 20) } : {}), ...(dialogs.length ? { dialogs } : {}), saved: opts.out ? [`evidence/${label}.png`, ...(json ? [json] : [])] : [] };
+  } finally { await browser.close(); await guard.close(); }
+}

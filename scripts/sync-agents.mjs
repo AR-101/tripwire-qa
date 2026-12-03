@@ -38,6 +38,7 @@ const AGENTS = {
   payments: { tier: "cheap" },
   forms: { tier: "cheap" },
   "security-hygiene": { tier: "cheap" },
+  "sinhala-tamil": { tier: "cheap" },
   reviewer: { tier: "strong" },
   skeptic: { tier: "cheap" },
   "crowd-user": { tier: "cheap" },

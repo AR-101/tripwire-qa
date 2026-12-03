@@ -60,7 +60,7 @@ Each agent type runs on a tier. The tier decides which model it gets.
 | `lead` | strong unless you set `models.lead` | The Lead |
 | `strong` | strong | recon, exploratory, change-impact, skeptic |
 | `reviewer` | its own slot | reviewer |
-| `cheap` | cheap | smoke, functional, regression, end-to-end, usability-accessibility, cross-browser, api, performance, payments, forms, security-hygiene, report, crowd users |
+| `cheap` | cheap | smoke, functional, regression, end-to-end, usability-accessibility, cross-browser, api, performance, payments, forms, security-hygiene, sinhala-tamil, report, crowd users |
 
 How the models are picked when you set nothing:
 

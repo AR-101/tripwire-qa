@@ -47,7 +47,7 @@ Claude Code mode (run folders)
   guard [URL]              the allowlist check the hooks call
 
 Tools (every one checks the allowlist)
-  a11y, layout, http, crawl, lighthouse, net
+  a11y, layout, lang, http, crawl, lighthouse, net
 
   --version                the tripwire version
 
@@ -205,6 +205,9 @@ const TOOLS = `Tools (all check the allowlist in tripwire.config.ts; output goes
   a11y URL [--viewport 375x812] [--do "fill:Email=x;click:Log in"] [--label name]
   layout URL [--viewport 375x812] [--do "..."] [--label name]
                        controls a person cannot reach (cut off, off-screen, covered)
+  lang URL --lang si|ta [--compare <english url>] [--viewport 390x844] [--do "..."] [--label name]
+                       Sinhala or Tamil check: English left over, wrong script, clipped text, failed fonts,
+                       plus Gemini's native-speaker reading (wrong meaning, unnatural, not rendering)
                        --do steps: fill:Label=value  click:Name  check:Label  uncheck:Label  hover:Name  press:Key  wait:ms  goto:/path
                        a confirm or prompt is dismissed unless "accept" comes right before the click (never on production)
   http METHOD URL [--body JSON] [--header "k: v"]... [--save label] [--session NAME]

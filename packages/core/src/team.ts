@@ -30,12 +30,13 @@ import { challengeBrief, challengeState, challengeSummary, needsChallenge, RUBRI
 import { ChangeImpactOutput, codeMapBrief, fallbackPlan, planFromImpact, prVerdict, saveChange, type ChangePlan, type ChangeSummary, type PrInfo } from "./pr/change.ts";
 import { routeLabel } from "./codegraph.ts";
 import { witnessBugs } from "./witness.ts";
+import { langTools } from "./tools/lang.ts";
 
 // ---------- agent catalogue ----------
 
 import type { Tier } from "./llm/pricing.ts";
 const pick = (tools: Tool[], names: string[]) => tools.filter((t) => names.some((n) => (n.endsWith("*") ? t.name.startsWith(n.slice(0, -1)) : t.name === n)));
-const ALL = [...browserTools, ...netTools, ...boardTools, ...reaTools, ...secondEngineTools, ...engineTools];
+const ALL = [...browserTools, ...netTools, ...boardTools, ...reaTools, ...secondEngineTools, ...engineTools, ...langTools];
 const TESTER_BOARD = ["findings.post", "findings.list", "evidence.attach", "test.saveCase"];
 const BROWSER = ["browser.*", "a11y.scan", "layout.check"];
 /** The second, independent engine (Selenium). Given to the agents whose results others rely on. */
@@ -58,6 +59,8 @@ export const AGENT_TYPES: Record<string, AgentType> = {
   performance: { tier: "cheap", tools: [...BROWSER, "perf.lighthouse", "api.request", ...TESTER_BOARD], stepBudget: 20 },
   payments: { tier: "cheap", tools: [...BROWSER, "api.request", ...TESTER_BOARD], stepBudget: 50 },
   forms: { tier: "cheap", tools: [...BROWSER, ...TESTER_BOARD], stepBudget: 50 },
+  // Sinhala and Tamil: browses on Flash; lang.check asks Gemini Pro to judge the language itself.
+  "sinhala-tamil": { tier: "cheap", tools: [...BROWSER, "lang.check", ...TESTER_BOARD], stepBudget: 30 },
   "security-hygiene": { tier: "cheap", tools: [...BROWSER, "api.request", "crawl.sitemap", ...TESTER_BOARD], stepBudget: 25 },
   reviewer: { tier: "strong", tools: [...BROWSER, SECOND, "api.request", "verify.exportApiTests", "findings.review", "findings.judge", "findings.challenge", ...TESTER_BOARD], stepBudget: 20 },
   // The Skeptic attacks findings in the challenge round. It can look at the product but cannot post, defend or judge.

@@ -31,6 +31,7 @@ export { checkUpdates, pinnedEngines, compareVersions, type PinnedEngine, type U
 export { engineTools, detectStack, toolchain, canRunJava, pickEngines, renderRestAssured, writeRestAssured, methodNames, className, runRestAssured, readSurefire, restAssuredStatus, compareApiRun, renderVitest, writeVitest, testTitles, runVitest, vitestStatus, vitestBin, VITEST_VERSION, JUNIT_VERSION, SUREFIRE_VERSION, ApiCheckSchema, REST_ASSURED_VERSION, REST_ASSURED_POM, type EnginePick, type Stack, type ApiCheck, type Toolchain, type ApiTestRun, type ApiTestResult } from "./engines.ts";
 export { netTools, apiRequest, crawlSite, lighthouseAudit } from "./tools/net.ts";
 export { boardTools } from "./tools/board.ts";
+export { langTools, langScan, judgeLanguage, langJudgeProvider, langResult, writeLangEvidence, LangJudgeOutput, LANG_NAME, type LangCode, type LangScan, type LangCheckResult } from "./tools/lang.ts";
 
 import { browserTools } from "./tools/browser.ts";
 import { netTools } from "./tools/net.ts";

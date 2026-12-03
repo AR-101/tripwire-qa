@@ -46,7 +46,8 @@ Order:
 4. **Wave 1, in parallel** (several Agent calls in one message): functional,
    end-to-end, exploratory, usability-accessibility, cross-browser, plus
    on-demand agents the app map justifies (forms, payments, api,
-   security-hygiene, performance). Split big scopes across two agents of the
+   security-hygiene, performance, and `tripwire-sinhala-tamil` when the site
+   has Sinhala or Tamil pages or a language switcher). Split big scopes across two agents of the
    same type rather than one agent with a huge scope.
    **A crowd with cards.** When one explorer would only walk the obvious path,
    deal cards instead: `pnpm -s tripwire cards deal --type exploratory --count 3`

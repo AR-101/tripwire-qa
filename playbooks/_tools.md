@@ -20,6 +20,7 @@ Code mode (Mode A), use the equivalent on the right.
 | `browser.network()` | Failed or slow requests, with bodies | `browser_network_requests` |
 | `browser.setNetwork(profile)` | `slow3g`, `offline`, `latency` | `tripwire net <profile>` |
 | `a11y.scan()` | axe-core scan of current page | `tripwire a11y <url>` |
+| `lang.check(lang, label, compareUrl)` | Sinhala (`si`) or Tamil (`ta`) check of the open page: text left in English, wrong script, clipped text, failed fonts, plus Gemini's native-speaker reading (wrong meaning, unnatural, not rendering) | `tripwire lang <url> --lang si --compare <english url>` |
 | `layout.check(label)` | Controls a person cannot reach at this viewport (cut off, off-screen, covered) and sideways scroll | `tripwire layout <url> --viewport 375x812` |
 | `perf.lighthouse(url)` | Lighthouse audit | `tripwire lighthouse <url>` |
 | `api.request(method, url, body, headers)` | HTTP call, returns status, time, body | `tripwire http ... [--session NAME]` (log in once with `--session`, later calls with the same name are signed in; cookie values never print) |

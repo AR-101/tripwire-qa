@@ -50,7 +50,7 @@ PR runs have their own page: [PR testing](pr-testing.md).
 
 ## The sub-agents
 
-`.claude/agents/` holds one file per agent type, named `tripwire-<type>.md`: recon, change-impact, smoke, functional, regression, end-to-end, exploratory, usability-accessibility, cross-browser, api, performance, payments, forms, security-hygiene, reviewer, skeptic, crowd-user and report.
+`.claude/agents/` holds one file per agent type, named `tripwire-<type>.md`: recon, change-impact, smoke, functional, regression, end-to-end, exploratory, usability-accessibility, cross-browser, api, performance, payments, forms, security-hygiene, sinhala-tamil, reviewer, skeptic, crowd-user and report.
 
 Two of them are special. The Skeptic only works in the challenge round. A crowd user is a simulated user, not a tester, and only runs in a crowd.
 

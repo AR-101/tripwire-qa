@@ -6,7 +6,7 @@ import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { findRoot, loadConfig, checkUrl } from "./config.ts";
 import { newRun, currentRun, postFinding, boardState, collect } from "./run.ts";
-import { a11y, http, crawl, layout } from "./tools.ts";
+import { a11y, http, crawl, layout, lang } from "./tools.ts";
 import { parseArgs, numberOpt, choiceOpt, nearest, UsageError, type ArgSpec, type Parsed } from "./args.ts";
 import { OVERVIEW, COMMAND_HELP, COMMANDS } from "./help.ts";
 import { doctor, ensureModels, printChecks } from "./doctor.ts";
@@ -1040,6 +1040,13 @@ async function main() {
       try { dir = currentRun(root); } catch {}
       const fn = cmd === "a11y" ? a11y : layout;
       return out(await fn(root, cfg, p.pos[0], { viewport: p.val.viewport, steps: p.val.do, label: p.val.label, out: dir }));
+    }
+    case "lang": {
+      const p = parseArgs(all, { value: ["lang", "compare", "viewport", "do", "label"] }, "lang");
+      if (!p.pos[0] || !p.val.lang) throw new UsageError("tripwire lang URL --lang si|ta [--compare <english url>] [--viewport 390x844] [--do \"...\"] [--label name]");
+      let dir: string | undefined;
+      try { dir = currentRun(root); } catch {}
+      return out(await lang(root, cfg, p.pos[0], { lang: p.val.lang, compare: p.val.compare, viewport: p.val.viewport, steps: p.val.do, label: p.val.label, out: dir }));
     }
     case "browsers": {
       const core = await import("@tripwire/core");

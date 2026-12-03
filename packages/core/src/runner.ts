@@ -47,7 +47,7 @@ export function startRun(root: string, cfg: TripwireConfig, meta: Record<string,
 
 export function agentContext(run: RunHandle, agentId: string): ToolContext {
   return {
-    agentId, root: run.root, runDir: run.dir, cfg: run.cfg, guard: run.guard, vault: run.vault, rate: run.rate, kill: run.kill,
+    agentId, root: run.root, runDir: run.dir, cfg: run.cfg, guard: run.guard, vault: run.vault, rate: run.rate, kill: run.kill, cost: run.cost,
     browser: new BrowserSession({ agentId, runDir: run.dir, guard: run.guard, rate: run.rate, kill: run.kill }),
   };
 }

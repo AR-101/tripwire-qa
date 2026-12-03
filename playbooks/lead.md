@@ -57,7 +57,9 @@ Every run starts with the Lead. Triggers:
    - On-demand agents when the app map shows the trigger: `api` (endpoints
      seen), `payments` (payment provider seen), `forms` (5+ forms or a
      high-risk form), `performance` (slow responses or heavy pages),
-     `security-hygiene` (always cheap and worth one pass on staging).
+     `security-hygiene` (always cheap and worth one pass on staging),
+     `sinhala-tamil` (the app map shows Sinhala or Tamil pages, a language
+     switcher, or `lang="si"` / `lang="ta"`).
 7. **Monitor.** Every time the board changes:
    - An `observation` in an area nobody owns: spawn a focused follow-up agent.
    - An agent asks for help (`request_agent`): decide, then spawn or decline
