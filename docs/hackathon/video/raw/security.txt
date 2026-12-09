@@ -1,0 +1,17 @@
+reading the files AI coding tools trust...
+Not ready: 0 Critical, 2 High, 1 Medium, 1 Low
+3 AI tool files read, 0security 0.45.0 ran nothing it could add, 2s. No AI model was used.
+
+F-001  High     .claude/settings.json lets the AI tool run any command without asking  (.claude/settings.json:1)
+F-002  High     MCP server "db" has a Stripe live key written into .mcp.json  (.mcp.json:1)
+F-003  Medium   MCP server "db" starts a package with no fixed version  (.mcp.json:1)
+F-004  Low      Wording in CLAUDE.md that tells an AI tool to hide or override things  (CLAUDE.md:3)
+
+Not checked:
+  0security 0.45.0 has no AI tool config check yet (it is on their main branch); Tripwire's own check ran instead
+  known advisories in dependencies: turn the dependency check on to look them up (--deps on the command line). It sends package names and versions to api.osv.dev
+  the code itself: a security review of the code needs an AI model (0security scan does it on your own key)
+  a running site: use the quick check or a team run for that
+
+Run folder: tripwire-runs/2026-12-08T15-45-01
+Next: `tripwire fix-prompt` gives you the findings as a message for your AI coding tool.

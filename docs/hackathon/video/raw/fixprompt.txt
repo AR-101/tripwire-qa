@@ -1,0 +1,149 @@
+A QA run found 7 bugs in this project (Courtside (demo)). Please fix them.
+
+The run tested http://127.0.0.1:4100. Addresses below are paths on that site: find the matching source files in this codebase.
+
+How to work:
+- Take the bugs in the order given (most serious first).
+- For each one, find the real cause before changing anything. "Where to look" is a hint from the tester, who could not see the code. Trust the steps, the expected and the actual; check the hint.
+- Make the smallest change that fixes it. Do not refactor or restyle anything else.
+- If the same mistake appears in other places, fix those too and say where.
+- If a fix needs something only the owner can supply (a missing image, real copy, a decision), do not invent it. List it at the end.
+- If you believe a report is wrong, say why with what you found, and leave the code alone.
+
+When you are done, give me a short list: bug id, what you changed (file and line), and how I can retest it.
+
+## The bugs
+
+### F-003: Possible access-control issue on /bookings/:id
+Severity: Critical, priority P1. Page: /bookings/:id. Element: Booking detail page. Seen on: Staging http://127.0.0.1:4100, chromium, 1440x900.
+Steps to reproduce:
+  1. Log in as Test User A
+  2. Go to /bookings/1002 (owned by Test User B)
+  3. Observe Test User B's name, email, card ending 4242, amount paid and an enabled 'Cancel selected slots' button
+  4. Repeat as Test User B on /bookings/1001
+Expected: 404 / 403 or 'not found' — booking #1002 belongs to Test User B.
+Actual: Page renders Booking #1002 with 'Booked by Test User B (userb@courtside.test)', Centre Court, Mon 23 Nov 2026, LKR 7,000 paid with card ending 4242, and an enabled 'Cancel selected slots' button.
+Where to look (confidence medium): the server handler for GET /bookings/:id (and POST /api/bookings/:id/cancel)
+Likely why: the handler loads the booking by ID and does not check that booking.userId matches the session user.
+Suggested change: return 404 when the session user does not own the booking, and apply the same check on cancel.
+How to retest: A opens 1002 and B opens 1001; both should return 404. The owner can still view their own booking.
+Evidence files on this computer:
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/exploratory-1-bookings-idor-usera-views-1002.png (Test User A viewing User B's booking #1002)
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/exploratory-1-bookings-idor-userb-views-1001.png (Reverse direction: Test User B opens /bookings/1001 and sees Test User A's booking with email and card last4 (2/2))
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/reviewer-3-review-F-003-attempt1-userA-1002.png (User A sees User B's booking #1002)
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/reviewer-3-review-F-003-attempt2-userB-1001.png (User B sees User A's booking #1001)
+
+### F-004: Partial cancel of one slot refunds the whole booking total
+Severity: Critical, priority P1. Page: /bookings/:id. Element: button 'Cancel selected slots'. Seen on: Staging http://127.0.0.1:4100, chromium, 1440x900, logged in as Test User B.
+Steps to reproduce:
+  1. Log in as Test User B
+  2. Open /bookings/1012 (3 slots at LKR 2,500, Paid LKR 7,500, Refunded LKR 0)
+  3. Tick only the checkbox '8:00 pm LKR 2,500'
+  4. Click 'Cancel selected slots' and accept the confirm dialog
+  5. Read the status message and the 'Refunded' value
+Expected: 'Cancelled. LKR 2,500 will be refunded'; Refunded LKR 2,500; 6:00 pm slot still booked.
+Actual: 'Cancelled. LKR 5,000 will be refunded to card ending 4242'; Refunded LKR 5,000 while 6:00 pm slot remains booked. Attempt 1 (#1004, 3 slots LKR 7,500): cancelling one slot refunded LKR 7,500 and API stored refunded: 7500 with slots 8 and 9 still 'booked'. A later cancel of a second slot then refunded LKR 0.
+Where to look (confidence low): the server handler that cancels slots on /bookings/:id and calculates the refund (repo file not known)
+Likely why: the refund equals the booking's total paid amount (7,500) instead of the sum of the selected slots (2,500). The status message uses the same wrong number.
+Suggested change: refund = sum of prices of the slots being cancelled, capped at paid minus already refunded.
+How to retest: cancel 1 of 3 slots and expect LKR 2,500 back; cancel a second slot and expect a running total of LKR 5,000; cancel an already-cancelled slot and expect no extra refund.
+Evidence files on this computer:
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/exploratory-1-cancel-one-slot-refunds-full-7500.png
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/exploratory-1-cancel-one-slot-refunds-full-5000-repro.png (Attempt 2: #1007, one slot cancelled single click, LKR 5,000 refunded)
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/reviewer-2-review-F-004-attempt1-booking-1012.png (#1012 after cancelling only the 8:00 pm slot: Refunded LKR 7,500, while 5:00 pm and 6:00 pm are still active)
+  - network: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/reviewer-2-review-F-004-network.network.json (Network log for the session. No failed requests)
+
+### F-009: Double-clicking Pay on a free slot creates two confirmed bookings, each charged LKR 2,500
+Severity: Critical, priority P1. Page: /checkout. Element: button 'Pay LKR 2,500' (double-click). Seen on: Staging, chromium, 1440x900, Test User A.
+Steps to reproduce:
+  1. Log in as Test User A
+  2. Open /checkout?court=1&date=2026-11-30&h=17
+  3. Enter test card 4242 4242 4242 4242, 12/28, 123
+  4. Double-click 'Pay LKR 2,500'
+  5. Open My bookings: two confirmed bookings for the same slot, each LKR 2,500
+Expected: One booking and one charge of LKR 2,500 for the slot.
+Actual: Attempt 1 (Wed 25 Nov 6pm Court 1): #1013 and #1014, each Paid LKR 2,500 (LKR 5,000 charged). Attempt 2 (Thu 26 Nov 7pm Court 1): #1015 and #1016, each Paid LKR 2,500 (LKR 5,000). Reproduced 2/2. Single click was not tested.
+Where to look (confidence medium): the POST /api/pay handler and the Pay button in app.js
+Likely why: two submits both pass the availability check and each inserts a booking and a charge; the button is not disabled while "Processing..." shows.
+Suggested change: check and insert in one transaction with a unique constraint on court, date and hour for active bookings; add an idempotency key per checkout; disable Pay after the first click.
+How to retest: double-click Pay on a free slot and expect exactly one booking and one LKR 2,500 charge.
+Evidence files on this computer:
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/payments-3-dblclick-attempt1-after.png (Landed on /bookings/1013 after double-click)
+  - network: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/payments-3-payments-3-dblclick-attempt1-network.network.json (Network during attempt 1)
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/payments-3-checkout-free-slot-initial.png (Checkout before pay, free slot)
+  - network: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/payments-3-payments-3-dblclick-attempt2-network.network.json (Attempt 2 network: two POST /api/pay)
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/reviewer-4-review-F-009-attempt-fresh-1018-1019.png (Bookings #1018 and #1019 for the same slot)
+  - network: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/reviewer-4-review-F-009-network.network.json (Two POST /api/pay succeed)
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/reviewer-4-review-F-009-F-006-bookings-list.png (Duplicate pairs in My bookings)
+
+### F-006: Checkout accepts duplicated and already-booked slot hours from the URL and totals them
+Severity: High, priority P1. Page: /checkout. Element: /checkout?court=1&date=2026-11-21&h=18&h=18. Seen on: Staging, chromium, 1440x900, Test User A.
+Steps to reproduce:
+  1. Log in as Test User A
+  2. Open /checkout?court=1&date=2026-11-27&h=18&h=18
+  3. Pay with test card 4242
+  4. Open My bookings: booking lists '6:00 pm, 6:00 pm' at LKR 5,000
+Expected: Checkout only lists unique, bookable slots. A slot already marked Booked (6:00 pm) is not added, and the total is LKR 0 or an error is shown.
+Actual: Checkout lists "6:00 pm LKR 2,500" twice and shows Total LKR 5,000 with button "Pay LKR 5,000". The 6:00 pm slot is Booked on the court page.
+Where to look (confidence low): server-side parsing of the h parameter in /checkout and POST /api/pay
+Likely why: duplicate hours, and hours already booked, are summed without checks.
+Suggested change: deduplicate h, check each hour is free and within 17 to 21, and compute the total on the server.
+How to retest: h=18&h=18 should give one slot at LKR 2,500 or a 400.
+Evidence files on this computer:
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/reviewer-4-review-F-006-booking-1017.png (Booking #1017 with duplicated 6pm slot, LKR 5,000)
+
+### F-008: Confirm booking button clipped off-screen in summary box on court page at 375px
+Severity: High, priority P1. Page: /courts/1. Element: button 'Confirm booking' inside div#summary.summary. Seen on: Staging, 375x812: reproduced in chromium, firefox and webkit (2/2 each, fresh contexts); not seen at 1440x900 yet.
+Steps to reproduce:
+  1. Open http://127.0.0.1:4100/courts/1 at a 375x812 viewport (Chromium or WebKit); no login needed
+  2. Tick the slot checkbox "5:00 pm LKR 2,500"
+  3. Look at the summary box under the slots ("1 slot selected / Total")
+  4. Try to scroll inside the summary box or the page to reach "Confirm booking"
+Expected: 'Confirm booking' is visible and tappable after selecting a slot, with the summary box scrollable or expanded.
+Actual: layout.check reports 'Confirm booking' at 0% visible in all three engines: div#summary.summary has overflow:hidden and clips it, so a touch user cannot reach it. Playwright click warns the same way.
+Where to look (confidence medium): the CSS for div#summary.summary on the court page (/courts/:id), likely a fixed height or max-height combined with overflow:hidden at narrow widths
+Likely why: layout.check in both engines shows the box clips the button to 0% and the box cannot be scrolled.
+Suggested change: remove the fixed height or overflow:hidden on small screens (height:auto, or overflow visible/auto), or make the summary a sticky bottom bar with room for the button.
+How to retest: at 375x812 in Chromium and WebKit, tick one and then three slots; confirm the button is fully visible and tapping it goes to login or checkout. Check 1440x900 for regressions.
+Evidence files on this computer:
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/cross-browser-1-cb-court-01-selected-chromium-375x812-broken.png (Court 1 at 375x812 after selecting a slot, Confirm booking clipped)
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/cross-browser-1-cb-court-01-slots-chromium-375x812.png (Court 1 at 375x812 before selection)
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/cross-browser-1-cb-court-01-confirm-webkit-375x812.png (webkit 375x812 click warning, Confirm clipped)
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/reviewer-5-review-F-008-attempt1-chromium.png (Chromium 375x812 after ticking 5pm: Confirm booking not visible)
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/reviewer-5-review-F-008-chromium-375-layout.png (layout.check Chromium: Confirm booking 0% visible, clipped by #summary overflow:hidden)
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/reviewer-5-review-F-008-webkit-375-layout.png (layout.check WebKit: same clipping)
+
+### F-007: Checkout accepts a past date and offers payment for it
+Severity: Medium, priority P2. Page: /checkout. Element: /checkout?court=1&date=2020-01-05&h=20. Seen on: Staging, chromium, 1440x900, Test User A.
+Steps to reproduce:
+  1. Log in as Test User A
+  2. Open /checkout?court=2&date=2020-01-05&h=17
+  3. Pay with test card 4242
+  4. Observe confirmed booking for Sun 5 Jan 2020, Paid LKR 2,500
+Expected: Checkout rejects a date in the past and shows 'Nothing to pay for' or a clear error.
+Actual: Checkout shows 'Sun, 5 Jan 2020', 8:00 pm LKR 2,500, Total LKR 2,500 and a 'Pay LKR 2,500' button.
+Where to look (confidence medium): server-side handlers for GET /checkout and POST /api/pay
+Likely why: the date from the query string is not checked against today; the network log shows POST /api/pay accepted.
+Suggested change: reject dates before today (and past hours today) on the server.
+How to retest: a past date should return 400 and create no booking.
+Evidence files on this computer:
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/functional-2-f007-checkout-past-date-before-pay.png (Checkout offers Pay LKR 2,500 for 2020-01-05)
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/functional-2-f007-after-pay-past-date.png (Booking #1020 confirmed for a past date)
+  - network: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/functional-2-f007-network.network.json (POST /api/pay accepted)
+
+### F-005: Login error message text fails colour contrast (1.9:1)
+Severity: Medium, priority P3. Page: /login. Element: div.alert-error role=alert "Email or password is incorrect.". Seen on: Staging, chromium, 1440x900.
+Steps to reproduce:
+  1. Open /login at 1440x900
+  2. Click button 'Log in' with both fields empty
+  3. Read the alert 'Email or password is incorrect.' and run axe scan
+Expected: Error text meets WCAG 1.4.3 contrast of at least 4.5:1 against the background.
+Actual: Error text is #f4a9a3 on #ffffff, contrast 1.9:1 (axe color-contrast, serious, WCAG 1.4.3).
+Where to look (confidence medium): styles for .alert-error on the login page
+Likely why: the foreground colour is too light against white (1.9:1).
+Suggested change: use a darker red foreground, for example at least #b42318 on white.
+How to retest: re-run the axe scan on the /login error state; expect no color-contrast violation.
+Evidence files on this computer:
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/usability-accessibility-1-a11y-login-error-empty-a11y.png (Login error alert scan)
+  - screenshot: D:/projects/tripwire-qa/tripwire-runs/2026-11-20T17-34-09/evidence/usability-accessibility-1-a11y-login-error-empty.a11y.json (axe JSON)
+

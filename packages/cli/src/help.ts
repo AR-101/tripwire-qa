@@ -305,7 +305,7 @@ const COLLECT = `tripwire collect
 export const COMMAND_HELP: Record<string, string> = {
   run: RUN, start: RUN, init: INIT, runs: RUNS, report: REPORT, pack: PACK,
   jira: JIRA, tickets: TICKETS, mcp: MCP, notify: NOTIFY, board: BOARD, collect: COLLECT, guard: GUARD,
-  a11y: TOOLS, layout: TOOLS, http: TOOLS, crawl: TOOLS, lighthouse: TOOLS, net: TOOLS,
+  a11y: TOOLS, layout: TOOLS, lang: TOOLS, http: TOOLS, crawl: TOOLS, lighthouse: TOOLS, net: TOOLS,
   doctor: DOCTOR, accounts: ACCOUNTS, cards: CARDS, crowd: CROWD, browsers: BROWSERS, engines: ENGINES, journeys: JOURNEYS, check: CHECK, security: SECURITY, "fix-prompt": FIX_PROMPT, connect: CONNECT, providers: PROVIDERS, pr: `${PR_HELP}\n${EXIT_CODES}`,
 };
 export const COMMANDS = Object.keys(COMMAND_HELP);

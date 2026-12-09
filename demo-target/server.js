@@ -84,27 +84,136 @@ const json = (res, status, obj, headers = {}) => send(res, status, JSON.stringif
 const redirect = (res, to) => send(res, 302, "", { location: to });
 
 // ---------- layout ----------
+const NAV_LABELS = {
+  en: { navLabel: "Main", courts: "Courts", bookings: "My bookings", logout: "Log out", login: "Log in", signup: "Sign up" },
+  si: { navLabel: "ප්‍රධාන", courts: "සියලු ක්‍රීඩාංගණ", bookings: "මගේ වෙන්කිරීම්", logout: "පිටවන්න", login: "ගිණුමට පිවිසෙන්න", signup: "ලියාපදිංචි වන්න" },
+  ta: { navLabel: "முதன்மை", courts: "மைதானங்கள்", bookings: "என் முன்பதிவுகள்", logout: "வெளியேறு", login: "உள்நுழையவும்", signup: "பதிவு செய்க" },
+};
+const FOOTER_HTML = {
+  en: `Courtside demo app for Tripwire QA. Test data only. Payments are simulated. · <a href="/terms">Terms and conditions</a>`,
+  si: `Tripwire QA සඳහා වන Courtside ආදර්ශන යෙදුමකි. පරීක්ෂණ දත්ත පමණි. ගෙවීම් අනුකරණය කර ඇත. · <a href="/terms">Terms and conditions</a>`,
+  ta: `Tripwire QA சோதனைக்கான Courtside மாதிரி செயலி. சோதனைத் தரவு மட்டுமே. கட்டணங்கள் மாதிரியானவை. · <a href="/terms">விதிமுறைகள் மற்றும் நிபந்தனைகள்</a>`,
+};
+
+function langSwitcher(lang) {
+  return `<div class="lang-switch" aria-label="Language"><a href="/"${lang === "en" ? ' aria-current="page"' : ""}>English</a> | <a href="/si"${lang === "si" ? ' aria-current="page"' : ""}>සිංහල</a> | <a href="/ta"${lang === "ta" ? ' aria-current="page"' : ""}>தமிழ்</a></div>`;
+}
+
 function page(title, user, body, opts = {}) {
+  const lang = opts.lang || "en";
+  const nav = NAV_LABELS[lang] || NAV_LABELS.en;
+  const foot = FOOTER_HTML[lang] || FOOTER_HTML.en;
+  const homeHref = lang === "en" ? "/" : `/${lang}`;
   return `<!doctype html>
-<html lang="en"><head>
+<html lang="${esc(lang)}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · Courtside</title>
 <link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css">
+${opts.headExtra || ""}
 </head><body${opts.bodyClass ? ` class="${opts.bodyClass}"` : ""}>
 <header class="topbar">
-  <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28"> Courtside</a>
-  <nav aria-label="Main">
-    <a href="/courts">Courts</a>
-    ${user ? `<a href="/bookings">My bookings</a><a href="/account">${esc(user.name)}</a><a href="/logout">Log out</a>`
-           : `<a href="/login">Log in</a><a class="btn btn-small" href="/signup">Sign up</a>`}
+  <a class="brand" href="${homeHref}"><img src="/favicon.svg" alt="" width="28" height="28"> Courtside</a>
+  ${opts.langSwitcher ? langSwitcher(lang) : ""}
+  <nav aria-label="${esc(nav.navLabel)}">
+    <a href="/courts">${esc(nav.courts)}</a>
+    ${user ? `<a href="/bookings">${esc(nav.bookings)}</a><a href="/account">${esc(user.name)}</a><a href="/logout">${esc(nav.logout)}</a>`
+           : `<a href="/login">${esc(nav.login)}</a><a class="btn btn-small" href="/signup">${esc(nav.signup)}</a>`}
   </nav>
 </header>
 <main id="main">${body}</main>
-<footer class="foot">Courtside demo app for Tripwire QA. Test data only. Payments are simulated.</footer>
+<footer class="foot">${foot}</footer>
 <script src="/app.js"></script>
 </body></html>`;
 }
 const needLogin = (res, to) => redirect(res, `/login?next=${encodeURIComponent(to)}`);
+
+const LOCALIZED_HOMES = {
+  si: {
+    title: "ක්‍රීඩාංගණයක් වෙන්කරගන්න",
+    heroTitle: "මිනිත්තුවකින් ක්‍රීඩාංගණයක් වෙන්කරගන්න.",
+    heroLead: "ක්‍රීඩාංගණ හතරක්, ප.ව. 5 සිට සවස වේලාවන්, කාඩ්පතෙන් ගෙවන්න. ඕනෑම වේලාවක් අවලංගු කර මුදල් ආපසු ලබාගන්න.",
+    heroBtn: "Book now",
+    courtsHeading: "ලබා ගත හැකි උසාවිය",
+    bookCourtBtn: "උසාවිය වෙන්කරගන්න",
+    perHour: "පැයට",
+    indoor: "ගෘහස්ථ",
+    outdoor: "එළිමහන්",
+    courts: [
+      { id: 1, name: "ක්‍රීඩාංගණය 1", surface: "දෘඪ පිටිය" },
+      { id: 2, name: "ක්‍රීඩාංගණය 2", surface: "දෘඪ පිටිය" },
+      { id: 3, name: "ක්‍රීඩාංගණය 3", surface: "කෘත්‍රිම තණකොළ" },
+      { id: 4, name: "මධ්‍ය ක්‍රීඩාංගණය", surface: "කුෂන් කළ ඇක්‍රිලික්" },
+    ],
+    howHeading: "ක්‍රියාත්මක වන ආකාරය",
+    steps: [
+      { title: "1. ක්‍රීඩාංගණය සහ වේලාව තෝරන්න", desc: "ඔබ කැමති ක්‍රීඩාංගණය, දිනය සහ සවස් වරුවේ වේලාවක් තෝරාගන්න." },
+      { title: "2. அட்டை மூலம் பாதுகாப்பாகப் பணம் செலுத்துங்கள்", desc: "உங்கள் வங்கி அட்டை மூலம் சில நொடிகளில் முன்பதிவை உறுதி செய்யுங்கள்." },
+      { title: "3. ක්‍රීඩා කරන්න හෝ අවලංගු කරන්න", desc: "නියමිත වේලාවට පැමිණ ක්‍රීඩා කරන්න, නැතහොත් ඕනෑම වේලාවක් අවලංගු කර මුදල් ආපසු ලබාගන්න." },
+    ],
+    signinPrompt: "ඔබට දැනටමත් ගිණුමක් තිබේද?",
+    signinLink: "ඇතුළු වන්න",
+  },
+  ta: {
+    title: "மைதானத்தை முன்பதிவு செய்யுங்கள்",
+    headExtra: `<style>
+@font-face {
+  font-family: "Courtside Tamil";
+  src: url("/fonts/courtside-tamil.woff2") format("woff2");
+  font-display: swap;
+}
+:root, body {
+  font-family: "Courtside Tamil", sans-serif;
+}
+</style>`,
+    heroTitle: "ஒரு நிமிடத்தில் மைதானத்தை முன்பதிவு செய்யுங்கள்.",
+    heroLead: "நான்கு மைதானங்கள், மாலை 5 மணி முதல் நேர இடைவெளிகள், அட்டை மூலம் பணம் செலுத்துங்கள். எந்த நேரத்தையும் ரத்து செய்து பணத்தைத் திரும்பப் பெறுங்கள்.",
+    heroBtn: "இப்போதே முன்பதிவு செய்யுங்கள்",
+    courtsHeading: "கிடைக்கும் நீதிமன்றம்",
+    bookCourtBtn: "நீதிமன்றம் முன்பதிவு செய்யுங்கள்",
+    perHour: "மணிக்கு",
+    indoor: "உட்புறம்",
+    outdoor: "வெளிப்புறம்",
+    courts: [
+      { id: 1, name: "மைதானம் 1", surface: "கடினத் தளம்" },
+      { id: 2, name: "மைதானம் 2", surface: "கடினத் தளம்" },
+      { id: 3, name: "மைதானம் 3", surface: "செயற்கைப் புல்" },
+      { id: 4, name: "மத்திய மைதானம்", surface: "குஷன் அக்ரிலிக்" },
+    ],
+    howHeading: "எப்படி செயல்படுகிறது",
+    steps: [
+      { title: "1. மைதானத்தையும் நேரத்தையும் தேர்ந்தெடுக்கவும்", desc: "உங்களுக்கு விருப்பமான மைதானம், தேதி மற்றும் மாலை நேர இடைவெளியைத் தேர்ந்தெடுக்கவும்." },
+      { title: "2. அட்டை மூலம் பாதுகாப்பாகப் பணம் செலுத்துங்கள்", desc: "உங்கள் வங்கி அட்டை மூலம் சில நொடிகளில் முன்பதிவை உறுதி செய்யுங்கள்." },
+      { title: "3. விளையாடுங்கள் அல்லது ரத்து செய்யுங்கள்", desc: "நேரத்திற்கு வந்து விளையாடுங்கள், அல்லது எந்த நேர இடைவெளியையும் ரத்து செய்து பணத்தைத் திரும்பப் பெறுங்கள்." },
+    ],
+    signinPrompt: "ஏற்கனவே கணக்கு உள்ளதா?",
+    signinLink: "உள்நுழையவும்",
+  },
+};
+
+function renderLocalizedHome(req, res, user, lang) {
+  const t = LOCALIZED_HOMES[lang];
+  const cards = COURTS.map((c) => {
+    const lc = t.courts.find((x) => x.id === c.id);
+    return `<article class="card"><h3>${esc(lc.name)}</h3><p>${esc(lc.surface)} · ${esc(c.indoor ? t.indoor : t.outdoor)}</p><p class="price">${lkr(c.price)} / ${esc(t.perHour)}</p></article>`;
+  }).join("");
+  const steps = t.steps.map((s) => `<li class="step"><h3>${esc(s.title)}</h3><p>${esc(s.desc)}</p></li>`).join("");
+  send(res, 200, page(t.title, user, `
+<section class="hero">
+  <h1>${esc(t.heroTitle)}</h1>
+  <p class="lead">${esc(t.heroLead)}</p>
+  <a class="btn" href="/courts">${esc(t.heroBtn)}</a>
+</section>
+<section>
+  <h2 class="section-title">${esc(t.courtsHeading)}</h2>
+  <div class="grid">${cards}</div>
+  <div class="section-actions"><a class="btn btn-ghost" href="/courts">${esc(t.bookCourtBtn)}</a></div>
+</section>
+<section class="how-it-works">
+  <h2 class="section-title">${esc(t.howHeading)}</h2>
+  <ol class="steps">${steps}</ol>
+  ${user ? "" : `<p class="signin-note">${esc(t.signinPrompt)} <a href="/login">${esc(t.signinLink)}</a></p>`}
+</section>`, { lang, langSwitcher: true, headExtra: t.headExtra || "" }));
+}
 
 // ---------- pages ----------
 const pages = {
@@ -117,6 +226,23 @@ const pages = {
 </section>
 <section class="grid">
   ${COURTS.map((c) => `<article class="card"><h2>${esc(c.name)}</h2><p>${esc(c.surface)} · ${c.indoor ? "Indoor" : "Outdoor"}</p><p class="price">${lkr(c.price)} / hour</p></article>`).join("")}
+</section>`, { langSwitcher: true }));
+  },
+
+  homeSi(req, res, user) {
+    return renderLocalizedHome(req, res, user, "si");
+  },
+
+  homeTa(req, res, user) {
+    return renderLocalizedHome(req, res, user, "ta");
+  },
+
+  terms(req, res, user) {
+    send(res, 200, page("Terms and conditions", user, `
+<section class="narrow">
+  <h1>Terms and conditions</h1>
+  <p>Courtside is a demo booking application. Bookings, cards, and refunds are simulated for testing purposes only.</p>
+  <p><a class="btn btn-ghost" href="/">Back to home</a></p>
 </section>`));
   },
 
@@ -373,6 +499,9 @@ const server = createServer(async (req, res) => {
   try {
     if (req.method === "GET") {
       if (p === "/") return pages.home(req, res, user, url);
+      if (p === "/si") return pages.homeSi(req, res, user, url);
+      if (p === "/ta") return pages.homeTa(req, res, user, url);
+      if (p === "/terms") return pages.terms(req, res, user, url);
       if (p === "/health") return json(res, 200, { ok: true });
       if (p === "/signup") return pages.signup(req, res, user, url);
       if (p === "/login") return pages.login(req, res, user, url);

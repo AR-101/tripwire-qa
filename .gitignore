@@ -22,3 +22,8 @@ next-env.d.ts
 # Marketing site build
 packages/site/out/
 .arena/
+
+# hackathon scratch, kept local
+docs/hackathon/video/raw/vibe-app/
+docs/hackathon/*.wav
+docs/hackathon/google-cloud-credits.jpg

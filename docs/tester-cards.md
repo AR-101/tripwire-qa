@@ -20,7 +20,7 @@ The scope stays the same for everyone in the deal. Only the card differs. Variet
 pnpm tripwire cards list
 ```
 
-Tripwire ships 8 personas, 6 tours and 8 techniques, which makes 384 different cards.
+Tripwire ships 9 personas, 6 tours and 8 techniques, which makes 432 different cards.
 
 **Personas**
 
@@ -34,6 +34,7 @@ Tripwire ships 8 personas, 6 tours and 8 techniques, which makes 384 different c
 | Careful reader | Reads every label, price and date, and compares pages |
 | Tablet visitor | A tablet in portrait, where phone and desktop layouts both fit badly |
 | Returning customer | Has an account and a history, comes back to change or repeat something |
+| Grandparent | In their seventies and new to apps: reads slowly, unsure of icons, misses small buttons, gives up on unclear errors |
 
 **Tours**: Money tour, Landmark tour, Back-alley tour, Saboteur tour, Interruption tour, Border tour.
 

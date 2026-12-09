@@ -1,0 +1,24 @@
+import { chromium } from "playwright";
+const out = "../../docs/hackathon/video/raw/";
+const b = await chromium.launch();
+const shot = async (url, name, opts = {}) => {
+  const p = await b.newPage({ viewport: opts.vp || { width: 1600, height: 1000 }, deviceScaleFactor: 1.5 });
+  await p.goto(url, { waitUntil: "networkidle" }).catch(() => {});
+  await p.waitForTimeout(800);
+  if (opts.scroll) await p.evaluate((y) => window.scrollTo(0, y), opts.scroll);
+  await p.screenshot({ path: out + name + ".png", fullPage: !!opts.full });
+  await p.close();
+};
+const D = "http://127.0.0.1:4100";
+await shot(D + "/", "app-home");
+await shot(D + "/si", "app-si");
+await shot(D + "/ta", "app-ta");
+await shot(D + "/courts/1", "app-court1");
+await shot(D + "/courts/1", "app-court1-grandpa", { vp: { width: 1280, height: 800 } });
+await shot(D + "/courts/1", "app-court1-phone", { vp: { width: 390, height: 844 } });
+const R = "file:///D:/projects/tripwire-qa/tripwire-runs/";
+await shot(R + "2026-11-20T17-34-09/report.html", "report-top");
+await shot(R + "2026-11-20T17-34-09/report.html", "report-full", { full: true });
+await shot(R + "2026-11-21T10-45-38/report.html", "pr-report-top");
+await b.close();
+console.log("done");

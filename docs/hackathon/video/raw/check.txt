@@ -1,0 +1,22 @@
+page 1 of up to 8: /
+page 2 of up to 8: /si
+page 3 of up to 8: /ta
+page 4 of up to 8: /courts
+page 5 of up to 8: /login
+page 6 of up to 8: /signup
+page 7 of up to 8: /terms
+page 8 of up to 8: /courts/1
+testing 11 links
+Ready with risks: 1 problem (0 High, 1 Medium, 0 Low)
+8 pages opened, 11 links tested, 49s. No AI model was used.
+
+F-001  Medium   On a phone, 1 control on /courts/1 cannot be reached
+
+Not checked:
+  3 more pages were found but not opened (the limit was 8)
+  forms, sign-in, buying and anything that needs judgement: a quick check only looks, it does not use the product
+  links that leave the site
+  Firefox and Safari
+
+Run folder: tripwire-runs/2026-12-08T15-43-49
+Next: `tripwire fix-prompt` gives you the bugs as a message to paste into your AI coding tool. `tripwire report` builds the report.

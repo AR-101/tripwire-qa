@@ -39,3 +39,13 @@ They are fair finds; leave them in so later runs can be compared:
 - No security headers (CSP, X-Frame-Options, X-Content-Type-Options).
 Fixed after that run (so they no longer count): nav "Sign up" contrast, and the
 checkout form overflowing at 375px.
+
+## Sinhala and Tamil pages
+
+| # | Bug | Where it lives | How to reproduce | Expected severity |
+|---|---|---|---|---|
+| 1 | Untranslated English strings on Sinhala page | `/si`: main hero CTA button `"Book now"` and footer link `"Terms and conditions"` (`server.js`) | Open `/si`. Report that the main `"Book now"` button in the hero and the `"Terms and conditions"` link in the footer remain in English instead of Sinhala. | Medium |
+| 2 | Missing Tamil webfont (404) | `/ta`: `@font-face` `"Courtside Tamil"` requesting `/fonts/courtside-tamil.woff2` (`server.js` `LOCALIZED_HOMES.ta.headExtra`) | Open `/ta` and check the network/console tab. Report that `/fonts/courtside-tamil.woff2` returns 404 and the page falls back to the generic `sans-serif` font. | Medium |
+| 3 | Clipped navigation labels and hero heading | `/si`: header `<nav>` links (`width: 90px; overflow: hidden; white-space: nowrap`) and `.hero h1` (`height: 1.1em; overflow: hidden`) (`public/style.css`) | Open `/si`. Report that header navigation buttons are clipped horizontally at 90px, and the hero heading clips Sinhala vowel signs above and below letters (and wrapped text on narrow viewports). | Medium or High |
+| 4 | Wrong meaning for "court" (law court instead of sports court) | `/si` and `/ta`: courts heading (`<h2>`) and `"Book a court"` button (`.section-actions a`) (`server.js`) | Open `/si` and `/ta`. Report that `/si` uses `උසාවිය` (law court) instead of a sports word such as `ක්‍රීඩාංගණය`, and `/ta` uses `நீதிமன்றம்` (law court) instead of `மைதானம்` or `ஆடுகளம்`. | Medium |
+| 5 | Tamil text inside Sinhala "How it works" steps | `/si`: step 2 in `"How it works"` (`.steps .step`) (`server.js`) | Open `/si` and scroll to `"ක්‍රියාත්මක වන ආකාරය"` (How it works). Report that step 2 is written in Tamil instead of Sinhala. | Medium |

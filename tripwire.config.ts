@@ -7,6 +7,8 @@ export default {
     // Branch and PR runs build the head and the base side by side on these two ports.
     { url: "http://127.0.0.1:4110", env: "preview" },
     { url: "http://127.0.0.1:4111", env: "preview" },
+    // The owner's own portfolio, served locally for a trial run (added on their say-so).
+    { url: "http://127.0.0.1:5188", env: "staging" },
   ],
   // {port} is filled in with the port the app runs on (local.port, or a PR build's port).
   local: { start: "node demo-target/server.js", port: 4100, seed: `node -e "fetch('http://127.0.0.1:{port}/api/__reset',{method:'POST'}).then(r=>process.exit(r.ok?0:1))"`, prPorts: [4110, 4111] },
