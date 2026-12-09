@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tripwire QA · Build fast. Ship safe.</title>
+<meta name="description" content="A second-opinion QA team on Gemini that plugs into your AI coding tool and breaks your vibe-coded app before your users do.">
+<link rel="icon" href="img/mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700&family=Figtree:wght@400;600&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#090B0F;--card:#11151C;--line:#232A35;--text:#EEF1F5;--muted:#8B94A3;--amber:#FF9F1C;--cyan:#22C7F0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:18px/1.6 Figtree,system-ui,sans-serif}
+a{color:var(--cyan)}.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+header{padding:28px 0;display:flex;align-items:center;gap:12px}header img{width:40px}header b{font:700 22px Poppins}
+.hero{padding:60px 0 40px}h1{font:700 clamp(40px,6vw,72px)/1.05 Poppins;margin:0 0 20px}h1 span{color:var(--amber)}
+.lead{font-size:22px;color:var(--muted);max-width:760px}
+.btns{display:flex;gap:14px;flex-wrap:wrap;margin-top:30px}.btn{padding:14px 24px;border-radius:12px;font-weight:600;text-decoration:none}
+.p{background:var(--amber);color:#111}.s{border:1px solid var(--line);color:var(--text)}
+code,pre{font-family:'JetBrains Mono',monospace}pre{background:#0C0F14;border:1px solid var(--line);border-radius:12px;padding:18px;overflow:auto;color:var(--amber)}
+h2{font:700 34px Poppins;margin:70px 0 16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}.card h3{font:600 21px Poppins;margin:0 0 8px}.card p{margin:0;color:var(--muted)}
+figure{margin:0}figure img{width:100%;border-radius:14px;border:1px solid var(--line)}figcaption{color:var(--muted);font-size:15px;margin-top:8px}
+.tags span{display:inline-block;border:1px solid var(--line);border-radius:30px;padding:6px 14px;margin:4px;font-size:15px}
+footer{margin:80px 0 40px;color:var(--muted);font-size:15px;border-top:1px solid var(--line);padding-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><img src="img/mark.svg" alt=""><b>Tripwire <span style="color:var(--amber)">QA</span></b></header>
+
+<section class="hero">
+<h1>You shipped 100 products with AI.<br><span>Are they safe?</span></h1>
+<p class="lead">The agent that wrote your code will tell you it works. It's marking its own homework. Tripwire QA is a second opinion: a whole QA team on Gemini that plugs into Claude Code, Cursor or any AI coding tool, breaks your app like real users would, and tells you exactly what to fix.</p>
+<div class="btns">
+<a class="btn p" href="https://drive.google.com/drive/folders/14X4OvIh_gMaYbrfBkb2HVNzktF68Q1-J?usp=sharing">Watch the demo</a>
+<a class="btn s" href="https://github.com/AR-101/tripwire-qa">Code on GitHub</a>
+</div>
+</section>
+
+<h2>Install in one line</h2>
+<pre>/plugin install tripwire --marketplace AR-101/tripwire-qa</pre>
+<p style="color:var(--muted)">Then just ask: <em>"test my site"</em>. It also works as an MCP connector, from the command line, and on every GitHub pull request.</p>
+
+<h2>Every kind of test, done for you</h2>
+<div class="tags"><span>Smoke</span><span>Regression</span><span>End to end</span><span>Forms</span><span>Payments</span><span>Accessibility</span><span>API</span><span>Performance</span><span>Security</span><span>Exploratory</span><span>Sinhala &amp; Tamil</span></div>
+
+<div class="grid" style="margin-top:30px">
+<div class="card"><h3>For vibe coders</h3><p>No tester, no testing knowledge needed. Get proven bugs with screenshots, a video clip and a fix prompt to paste straight back into your AI tool.</p></div>
+<div class="card"><h3>For teams</h3><p>Connects to GitHub. Every pull request is tested by only the agents the change needs, and you see what broke before anyone merges.</p></div>
+<div class="card"><h3>No proof, no bug</h3><p>Serious bugs must survive a Skeptic, a Defender and a Reviewer, and Gemini watches the video to confirm. Code sets the verdict.</p></div>
+<div class="card"><h3>Tests like real people</h3><p>Testers become personas: a phone in a hurry, keyboard only, a slow connection, or a grandparent new to apps.</p></div>
+<div class="card"><h3>Sinhala and Tamil</h3><p>Finds English left on buttons, fonts that never load, cut-off text and mixed-up scripts on local-language pages.</p></div>
+<div class="card"><h3>Security check</h3><p>Reads the files your AI tools trust and flags exposed keys, hidden instructions and over-broad permissions.</p></div>
+</div>
+
+<h2>What you get back</h2>
+<div class="grid">
+<figure><img src="img/report-full.png" alt="Tripwire report"><figcaption>A full report: proven bugs ranked by severity, with fix guides and time saved.</figcaption></figure>
+<figure><img src="img/pr-report-top.png" alt="Pull request result"><figcaption>On a pull request: PASS, WARN or FAIL before you merge.</figcaption></figure>
+<figure><img src="img/app-si.png" alt="Sinhala page"><figcaption>The demo app's Sinhala page, with planted language bugs Tripwire catches.</figcaption></figure>
+<figure><img src="img/architecture.png" alt="Architecture"><figcaption>How it fits together.</figcaption></figure>
+</div>
+
+<h2>Measured</h2>
+<p class="lead">On our demo booking app, a full run did <b style="color:var(--amber)">846 minutes</b> of hand testing in <b style="color:var(--amber)">7.4 minutes</b>.</p>
+
+<footer>Team Tripwire · AR &amp; AB · AI Kasthiram · DevFest Sri Lanka 2026 · Built with Gemini, Vertex AI and Google Antigravity. Early prototype: we're improving it every day.</footer>
+</div>
+</body>
+</html>
